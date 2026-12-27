@@ -2,28 +2,29 @@
 #include "app.h"
 #include <commdlg.h>
 static HWND w,ed; static Canvas cv; static float S=1; static int page=0; static float scroll=0,contentH=0; static float mx=-1,my=-1; static bool down=false,clicked=false; static string act,openCol,edId; static bool edSeen; static HFONT edFont; static HBRUSH edBr; static bool changed; static RectF view; static wstring edInit; static bool confirmReset=false; static float hsvH=0;
-static const Col BG=0xFF17181B,SIDE=0xFF101113,CARD=0xFF212327,LINE=0xFF33363C,TX=0xFFF1F2F4,DIM=0xFF9BA1AB,HOV=0xFF2C2F35;
+static const Col BG=0xFF131417,CARD=0xFF1E2025,LINE=0xFF33363C,TX=0xFFF1F2F4,DIM=0xFF9BA1AB,HOV=0xFF2C2F35;
 static Col ac(){ return cfg.accent|0xFF000000; }
 static Col onAc(){ Col c=ac(); return ((c>>16&255)*3+(c>>8&255)*6+(c&255))>1500?0xFF111111:0xFFFFFFFF; }
 bool settingsOpen(){ return w&&IsWindowVisible(w)&&!IsIconic(w); }
 void settingsInvalidate(){ if(w&&IsWindowVisible(w)) InvalidateRect(w,0,0); }
-static bool hovr(RectF r){ return inR(r,mx,my)&&(r.top<view.top?true:true); }
+static wstring flt;
+static bool match(const wchar_t* t,const wchar_t* d){ wstring h=wstring(t)+L" "+(d?d:L""),n=flt; CharLowerBuffW(&h[0],h.size()); CharLowerBuffW(&n[0],n.size()); return h.find(n)!=wstring::npos; }
 static bool inView(RectF r){ return inR(r,mx,my)&&my>=view.top&&my<view.bottom; }
 static bool press(RectF r){ return clicked&&inView(r); }
 static float X,Y,CW;     // current row cursor
-static const float RW=48;
-static void heading(const wchar_t* t,const wchar_t* d=0){ Y+=10; gfx::text(t,RC(X,Y,CW,24),15,TX,gfx::L,600); Y+=26; if(d){ gfx::text(d,RC(X,Y,CW,20),12,DIM); Y+=24; } Y+=2; }
-static RectF row(const wchar_t* t,const wchar_t* d=0){ RectF r=RC(X,Y,CW,RW); gfx::fill(r,7,CARD); if(d){ gfx::text(t,RC(X+14,Y+6,CW*.55f,19),13,TX); gfx::text(d,RC(X+14,Y+24,CW*.55f,17),11,DIM); } else gfx::text(t,RC(X+14,Y,CW*.5f,RW),13,TX); Y+=RW+4; return r; }
-static void toggle(const wchar_t* t,int& v,const wchar_t* d=0){ RectF r=row(t,d); RectF k=RC(r.right-54,r.top+14,40,20); gfx::fill(k,10,v?ac():0xFF3A3D44); gfx::circle(v?k.right-10:k.left+10,k.top+10,6.5f,v?onAc():0xFFC9CDD4,true); if(press(r)){ v=!v; changed=true; } }
-static bool button(RectF b,const wstring& t,bool primary=false,Col c=0){ bool h=inView(b); gfx::fill(b,6,primary?(c?c:ac()):h?0xFF3D4148:0xFF33363D); gfx::text(t,b,12.5f,primary&&!c?onAc():TX,gfx::C,500); return press(b); }
-static void slider(const char* id,const wchar_t* t,int& v,int lo,int hi,const wchar_t* unit=L" px",const wchar_t* d=0){
+static const float RW=52;
+static void heading(const wchar_t* t,const wchar_t* d=0){ if(!flt.empty())return; Y+=14; gfx::text(t,RC(X+2,Y,CW,26),16,TX,gfx::L,700); Y+=28; if(d){ gfx::text(d,RC(X+2,Y,CW,20),12.5f,DIM); Y+=24; } Y+=4; }
+static RectF row(const wchar_t* t,const wchar_t* d=0){ if(!flt.empty()&&!match(t,d))return RC(-9999,-9999,CW,RW); RectF r=RC(X,Y,CW,RW); gfx::fill(r,11,inView(r)?0xFF23262C:CARD); if(d&&*d){ gfx::text(t,RC(X+16,Y+8,CW*.55f,19),13,TX,gfx::L,500); gfx::text(d,RC(X+16,Y+27,CW*.52f,17),11.5f,DIM); } else gfx::text(t,RC(X+16,Y,CW*.5f,RW),13,TX,gfx::L,500); Y+=RW+5; return r; }
+static void toggle(const wchar_t* t,int& v,const wchar_t* d=0){ RectF r=row(t,d); RectF k=RC(r.right-56,r.top+16,40,20); gfx::fill(k,10,v?ac():0xFF3A3D44); gfx::circle(v?k.right-10:k.left+10,k.top+10,6.5f,v?onAc():0xFFC9CDD4,true); if(press(r)){ v=!v; changed=true; } }
+static bool button(RectF b,const wstring& t,bool primary=false,Col c=0){ bool h=inView(b); gfx::fill(b,10,primary?(c?c:ac()):h?0xFF3D4148:0xFF33363D); gfx::text(t,b,12.5f,primary&&!c?onAc():TX,gfx::C,500); return press(b); }
+static void slider(const string& id,const wchar_t* t,int& v,int lo,int hi,const wchar_t* unit=L" px",const wchar_t* d=0){
   RectF r=row(t,d); float tw=190; RectF k=RC(r.right-tw-70,r.top,tw,RW); float cy=r.top+RW/2; float f=(float)(std::max(lo,std::min(hi,v))-lo)/(hi-lo);
   if(clicked&&inView(RC(k.left-8,k.top,tw+16,RW)))act=id; if(act==id){ float q=std::max(0.f,std::min(1.f,(mx-k.left)/tw)); int n=lo+(int)roundf(q*(hi-lo)); if(n!=v){ v=n; changed=true; } f=(float)(v-lo)/(hi-lo); }
   gfx::fill(RC(k.left,cy-2,tw,4),2,0xFF44484F); gfx::fill(RC(k.left,cy-2,tw*f,4),2,ac()); gfx::circle(k.left+tw*f,cy,act==id?8:7,0xFFFFFFFF,true); gfx::text(std::to_wstring(v)+unit,RC(r.right-62,r.top,50,RW),12,DIM,gfx::R);
 }
-static void choice(const wchar_t* t,int& v,vector<const wchar_t*> o,const wchar_t* d=0,float bw=78){ RectF r=row(t,d); float tw=bw*o.size(); float x=r.right-12-tw; gfx::fill(RC(x,r.top+9,tw,30),6,0xFF16171A); for(size_t i=0;i<o.size();i++){ RectF b=RC(x+i*bw+2,r.top+11,bw-4,26); if((int)i==v)gfx::fill(b,5,ac()); else if(inView(b))gfx::fill(b,5,HOV); gfx::text(o[i],b,12,(int)i==v?onAc():TX,gfx::C); if(press(b)&&v!=(int)i){ v=i; changed=true; } } }
+static void choice(const wchar_t* t,int& v,vector<const wchar_t*> o,const wchar_t* d=0,float bw=78){ RectF r=row(t,d); float tw=bw*o.size(); float x=r.right-12-tw; gfx::fill(RC(x,r.top+10,tw,32),10,0xFF16171A); for(size_t i=0;i<o.size();i++){ RectF b=RC(x+i*bw+2,r.top+12,bw-4,28); if((int)i==v)gfx::fill(b,8,ac()); else if(inView(b))gfx::fill(b,8,HOV); gfx::text(o[i],b,12,(int)i==v?onAc():TX,gfx::C); if(press(b)&&v!=(int)i){ v=i; changed=true; } } }
 static void field(const char* id,RectF b,wstring& v,const wchar_t* hint){
-  gfx::fill(b,5,0xFF16171A); gfx::stroke(b,5,edId==id?ac():LINE,1); bool vis=b.top>=view.top&&b.bottom<=view.bottom;
+  gfx::fill(b,10,0xFF0E0F11); gfx::stroke(b,10,edId==id?ac():LINE,1); bool vis=b.top>=view.top&&b.bottom<=view.bottom;
   if(edId==id&&vis){ edSeen=true; int n=GetWindowTextLengthW(ed); wstring s(n+1,0); GetWindowTextW(ed,&s[0],n+1); s.resize(n); if(s!=v){ v=s; changed=true; } MoveWindow(ed,(int)((b.left+8)*S),(int)((b.top+6)*S),(int)((b.right-b.left-16)*S),(int)((b.bottom-b.top-10)*S),TRUE); }
   else gfx::text(v.empty()?hint:v,RectF{b.left+8,b.top,b.right-8,b.bottom},12.5f,v.empty()?DIM:TX);
   if(press(b)&&edId!=id){ edId=id; edSeen=true; SetWindowTextW(ed,v.c_str()); MoveWindow(ed,(int)((b.left+8)*S),(int)((b.top+6)*S),(int)((b.right-b.left-16)*S),(int)((b.bottom-b.top-10)*S),TRUE); ShowWindow(ed,SW_SHOW); SetFocus(ed); SendMessageW(ed,EM_SETSEL,0,-1); }
@@ -32,11 +33,11 @@ static void toHSV(Col c,float& h,float& s,float& v){ float r=(c>>16&255)/255.f,g
 static Col fromHSV(float h,float s,float v){ float x=h*6; int i=(int)x%6; float f=x-floorf(x),p=v*(1-s),q=v*(1-s*f),t=v*(1-s*(1-f)),r,g,b; switch(i){case 0:r=v;g=t;b=p;break;case 1:r=q;g=v;b=p;break;case 2:r=p;g=v;b=t;break;case 3:r=p;g=q;b=v;break;case 4:r=t;g=p;b=v;break;default:r=v;g=p;b=q;} return ((Col)(r*255+.5f)<<16)|((Col)(g*255+.5f)<<8)|(Col)(b*255+.5f); }
 static wstring hexs; static Col hexOf=1;
 static void colour(const char* id,const wchar_t* t,Col& c,const wchar_t* d=0){
-  RectF r=row(t,d); RectF sw=RC(r.right-62,r.top+11,48,26); for(int i=0;i<6;i++) gfx::fill(RC(sw.left+i*8,sw.top+(i&1)*13,8,13),0,0xFF777777); gfx::fill(sw,0,0xAA2A2C30); gfx::fill(sw,0,c); gfx::stroke(sw,0,0xFF6A6F78,1);
+  RectF r=row(t,d); RectF sw=RC(r.right-62,r.top+11,48,26); gfx::fill(sw,8,0xFF4A4D55); for(int i=0;i<4;i++) gfx::fill(RC(sw.left+6+i*9,sw.top+3+(i&1)*10,9,10),2,0xFF8A8E97); gfx::fill(sw,8,c); gfx::stroke(sw,8,0xFF6A6F78,1);
   wchar_t b[16]; swprintf(b,16,L"#%06X",c&0xFFFFFF); gfx::text(wstring(b)+L"  "+std::to_wstring((int)roundf((c>>24)/2.55f))+L"%",RC(r.right-210,r.top,136,RW),12,DIM,gfx::R);
-  bool open=openCol==id; if(press(r)){ openCol=open?"":id; float s,v; hsvH=0; toHSV(c,hsvH,s,v); hexOf=c+1; edId=""; settingsInvalidate(); return; } if(!open)return;
-  Y-=4; RectF p=RC(X,Y,CW,176); gfx::fill(p,7,0xFF1C1E22); float h=hsvH,s=0,v=0; toHSV(c,h,s,v); if(s<.01f||v<.01f)h=hsvH; else if(fabsf(h-hsvH)>.01f&&!(h<.01f&&hsvH>.99f))hsvH=h; h=hsvH; Col A=c&0xFF000000;
-  RectF q=RC(X+14,Y+14,230,148); Col pure=0xFF000000|fromHSV(h,1,1); gfx::gradient(q,0,0xFFFFFFFF,pure,true); gfx::gradient(q,0,0x00000000,0xFF000000,false);
+  bool open=openCol==id; if(press(r)){ openCol=open?"":id; float s,v; hsvH=0; toHSV(c,hsvH,s,v); hexOf=c+1; edId=""; settingsInvalidate(); return; } if(!open||r.left<-9000)return;
+  Y-=4; RectF p=RC(X,Y,CW,176); gfx::fill(p,11,0xFF191B1F); float h=hsvH,s=0,v=0; toHSV(c,h,s,v); if(s<.01f||v<.01f)h=hsvH; else if(fabsf(h-hsvH)>.01f&&!(h<.01f&&hsvH>.99f))hsvH=h; h=hsvH; Col A=c&0xFF000000;
+  RectF q=RC(X+14,Y+14,230,148); Col pure=0xFF000000|fromHSV(h,1,1); gfx::gradient(q,8,0xFFFFFFFF,pure,true); gfx::gradient(q,8,0x00000000,0xFF000000,false);
   string a=id; if(clicked){ if(inView(q))act=a+"q"; } float rx=q.right+22,rw=p.right-14-rx; RectF hu=RC(rx,Y+34,rw,14),al=RC(rx,Y+82,rw,14); if(clicked&&inView(RC(rx-6,hu.top-6,rw+12,26)))act=a+"h"; if(clicked&&inView(RC(rx-6,al.top-6,rw+12,26)))act=a+"a";
   auto cl=[](float f){return std::max(0.f,std::min(1.f,f));};
   if(act==a+"q"){ float ns=cl((mx-q.left)/230),nv=1-cl((my-q.top)/148); Col n=A|fromHSV(h,ns,nv); if(n!=c){ c=n; changed=true; } s=ns;v=nv; } if(act==a+"h"){ hsvH=std::min(.999f,cl((mx-rx)/rw)); Col n=A|fromHSV(hsvH,s,v); if(n!=c){ c=n; } changed=true; h=hsvH; } if(act==a+"a"){ Col n=((Col)roundf(cl((mx-rx)/rw)*255)<<24)|(c&0xFFFFFF); if(n!=c){ c=n; changed=true; } }
@@ -46,63 +47,89 @@ static void colour(const char* id,const wchar_t* t,Col& c,const wchar_t* d=0){
   gfx::text(L"Hex",RC(rx,Y+122,34,30),11.5f,DIM); if(hexOf!=c&&edId!=a+"x"){ swprintf(b,16,L"#%06X",c&0xFFFFFF); hexs=b; hexOf=c; } wstring before=hexs; field((a+"x").c_str(),RC(rx+36,Y+122,110,30),hexs,L"#RRGGBB"); if(hexs!=before){ wstring z=hexs; if(!z.empty()&&z[0]==L'#')z=z.substr(1); if(z.size()==6&&z.find_first_not_of(L"0123456789abcdefABCDEF")==wstring::npos){ c=(c&0xFF000000)|wcstoul(z.c_str(),0,16); hexOf=c; changed=true; } }
   Y+=182;
 }
-static void pgLook(){
-  heading(L"Themes",L"A starting point. Everything a theme sets can be changed afterwards.");
-  float g=10,tw=(CW-g*3)/4; Config keep=cfg; for(size_t i=0;i<kThemes.size();i++){ RectF r=RC(X+(i%4)*(tw+g),Y+(i/4)*88,tw,80); applyTheme(i); Config t=cfg; cfg=keep; gfx::fill(r,8,inView(r)?HOV:CARD); RectF s=RC(r.left+8,r.top+8,tw-16,40); gfx::gradient(s,5,0xFF4B6A8F,0xFF8A6F9B,true); float bh=t.height*.3f,bw=t.fit?(tw-16)*.62f:tw-16-(t.marginX?8:0); RectF b=RC(s.left+(tw-16-bw)/2,s.bottom-bh-(t.marginY?3:0),bw,bh); if(t.gradient)gfx::gradient(b,t.radius*.35f,t.bg,t.bg2,false); else gfx::fill(b,t.radius*.35f,t.bg); if(t.borderW)gfx::stroke(b,t.radius*.35f,t.border,1); for(int k=0;k<4;k++) gfx::fill(RC((b.left+b.right)/2-22+k*12,(b.top+b.bottom)/2-3.5f,7,7),2,k?alpha(t.fg,.75f):t.accent); gfx::text(kThemes[i],RC(r.left,r.top+52,tw,24),12,TX,gfx::C); if(press(r)){ applyTheme(i); keep=cfg; changed=true; openCol=""; } }
-  Y+=182; heading(L"Colours",L"Click a colour to change it. Opacity is in the same panel.");
-  colour("bg",L"Bar background",cfg.bg); toggle(L"Fade into a second colour",cfg.gradient); if(cfg.gradient)colour("bg2",L"Second colour",cfg.bg2);
-  colour("fg",L"Text and icons",cfg.fg); colour("accent",L"Accent",cfg.accent,L"Start button, active app marker"); colour("active",L"Active app highlight",cfg.active); colour("hover",L"Mouse-over highlight",cfg.hover); colour("idle",L"Running app marker",cfg.idle); colour("border",L"Border",cfg.border); slider("bw",L"Border thickness",cfg.borderW,0,6);
-  heading(L"Text"); RectF r=row(L"Font",cfg.font.c_str()); if(button(RC(r.right-112,r.top+9,100,30),L"Choose...")){ LOGFONTW lf={}; lstrcpynW(lf.lfFaceName,cfg.font.c_str(),LF_FACESIZE); lf.lfHeight=-16; CHOOSEFONTW cf={sizeof cf}; cf.hwndOwner=w; cf.lpLogFont=&lf; cf.Flags=CF_SCREENFONTS|CF_INITTOLOGFONTSTRUCT|CF_NOVERTFONTS|CF_NOSCRIPTSEL; clicked=false; if(ChooseFontW(&cf)){ cfg.font=lf.lfFaceName; changed=true; } }
-  slider("fs",L"Text size",cfg.fontSize,8,28); toggle(L"Bold text",cfg.bold);
+static void gap(float g){ if(flt.empty())Y+=g; }
+static wstring pick(const wchar_t* filter,bool programs=false){ clicked=false; wchar_t b[1024]=L"",sm[MAX_PATH]=L""; OPENFILENAMEW o={sizeof o}; o.hwndOwner=w; o.lpstrFilter=filter; o.lpstrFile=b; o.nMaxFile=1024; o.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR|(programs?OFN_NODEREFERENCELINKS:0); if(programs){ SHGetFolderPathW(0,CSIDL_COMMON_PROGRAMS,0,0,sm); o.lpstrInitialDir=sm; } return GetOpenFileNameW(&o)?b:L""; }
+static const wchar_t* PICS=L"Pictures\0*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif\0"; static const wchar_t* PROGS=L"Programs and shortcuts\0*.exe;*.lnk\0All files\0*.*\0";
+static bool rowBtn(const wchar_t* t,const wchar_t* d,const wchar_t* b,bool main=false,Col c=0){ RectF r=row(t,d); return button(RC(r.right-116,r.top+10,104,32),b,main,c); }
+static void opacity(const char* id,const wchar_t* t,Col& c,const wchar_t* d){ int v=(int)roundf((c>>24)/2.55f),o=v; slider(id,t,v,0,100,L"%",d); if(v!=o)c=((Col)roundf(v*2.55f)<<24)|(c&0xFFFFFF); }
+static void pgThemes(){
+  if(!flt.empty())return; heading(L"Themes",L"A starting point. Everything can be changed afterwards, and Undo brings your old look back.");
+  float g=12,tw=(CW-g*3)/4; Config keep=cfg; for(size_t i=0;i<kThemes.size();i++){ RectF r=RC(X+(i%4)*(tw+g),Y+(i/4)*116,tw,104); applyTheme(i); Config t=cfg; cfg=keep; gfx::fill(r,14,inView(r)?HOV:CARD); RectF s=RC(r.left+8,r.top+8,tw-16,62); gfx::gradient(s,9,0xFF3D5A80,0xFF8A5A83,true); float bh=t.height*.32f,bw=t.fit?(tw-16)*.6f:tw-28; RectF b=RC(s.left+(tw-16-bw)/2,s.bottom-bh-6,bw,bh); if(t.gradient)gfx::gradient(b,t.radius*.36f,t.bg,t.bg2,false); else gfx::fill(b,t.radius*.36f,t.bg); if(t.borderW)gfx::stroke(b,t.radius*.36f,t.border,1); for(int k=0;k<4;k++) gfx::fill(RC((b.left+b.right)/2-22+k*12,(b.top+b.bottom)/2-3.5f,7,7),2.2f,k?alpha(t.fg,.75f):t.accent); gfx::text(kThemes[i],RC(r.left,r.top+72,tw,28),12.5f,TX,gfx::C,500); if(press(r)){ applyTheme(i); keep=cfg; changed=true; openCol=""; } }
+  Y+=236; if(rowBtn(L"Save this design",L"Writes a file you can keep or share",L"Save...")){ clicked=false; wchar_t b[1024]=L"my-taskbar.txt"; OPENFILENAMEW o={sizeof o}; o.hwndOwner=w; o.lpstrFilter=L"Barsmith design\0*.txt\0"; o.lpstrFile=b; o.nMaxFile=1024; o.lpstrDefExt=L"txt"; o.Flags=OFN_NOCHANGEDIR|OFN_OVERWRITEPROMPT; if(GetSaveFileNameW(&o))cfgSave(b); }
+  if(rowBtn(L"Load a design",L"Your pinned apps stay as they are",L"Load...")){ wstring p=pick(L"Barsmith design\0*.txt\0"); if(!p.empty()){ auto pins=cfg.pins; auto repo=cfg.repo; if(cfgLoad(p)){ cfg.pins=pins; cfg.repo=repo; changed=true; } else MessageBoxW(w,L"That file is not a Barsmith design.",APP_NAME,MB_ICONINFORMATION); } }
 }
-static void pgSize(){
-  heading(L"Position"); choice(L"Screen edge",cfg.edge,{L"Bottom",L"Top"}); choice(L"Width",cfg.fit,{L"Full width",L"Fit content"},L"Fit content makes a compact dock",96);
-  slider("mx",L"Gap at the sides",cfg.marginX,0,400); slider("my",L"Gap from the edge",cfg.marginY,0,60,L" px",L"Lifts the bar so it floats"); 
-  heading(L"Size"); slider("h",L"Bar height",cfg.height,24,120); slider("rad",L"Corner rounding",cfg.radius,0,60); slider("pad",L"Padding at the ends",cfg.pad,0,40);
-  heading(L"Buttons"); slider("ic",L"Icon size",cfg.iconSize,12,96); slider("bwid",L"Button width",cfg.btnWidth,20,140); slider("gap",L"Space between buttons",cfg.gap,0,30); slider("br",L"Button corner rounding",cfg.btnRadius,0,40);
-  heading(L"Behaviour"); toggle(L"Hide the bar when the mouse is not on it",cfg.autohide); toggle(L"Stop windows from covering the bar",cfg.reserve); toggle(L"Hide during full-screen games and videos",cfg.hideFullscreen); toggle(L"Smooth animations",cfg.animate);
+static void pgBar(){
+  heading(L"Transparency and colour"); opacity("bgo",L"Bar opacity",cfg.bg,L"0% is fully see-through"); if(cfg.gradient)opacity("bgo2",L"Second colour opacity",cfg.bg2,0); colour("bg",L"Bar colour",cfg.bg); toggle(L"Fade into a second colour",cfg.gradient); if(cfg.gradient)colour("bg2",L"Second colour",cfg.bg2); colour("fg",L"Text and symbols",cfg.fg); colour("accent",L"Accent colour",cfg.accent,L"Start button, sliders and the active app marker");
+  heading(L"Shape"); slider("rad",L"Corner rounding",cfg.radius,0,60); slider("h",L"Bar height",cfg.height,24,120); choice(L"Bar width",cfg.fit,{L"Full width",L"Fit content"},L"Fit content makes a compact dock",96); slider("mx",L"Gap at the sides",cfg.marginX,0,600); slider("my",L"Gap from the screen edge",cfg.marginY,0,60); slider("pad",L"Padding inside the ends",cfg.pad,0,40);
+  heading(L"Border"); slider("bw",L"Border thickness",cfg.borderW,0,6); colour("border",L"Border colour",cfg.border);
+  heading(L"Position"); choice(L"Screen edge",cfg.edge,{L"Bottom",L"Top"});
 }
-static void pgWidgets(){
-  heading(L"What is on the bar",L"Pick a side for each item, and use the arrows to reorder.");
-  const wchar_t* zn[]={L"Left",L"Centre",L"Right",L"Off"}; vector<string> off; for(auto&k:kWidgets){ bool u=false; for(auto&z:cfg.zone)for(auto&s:z)if(s==k.id)u=true; if(!u)off.push_back(k.id); }
-  int mvZ=-1,mvI=0,mvTo=0,dir=0; string mvId;
-  for(int z=0;z<4;z++){ auto& L=z<3?cfg.zone[z]:off; gfx::text(zn[z],RC(X,Y+2,CW,22),12,DIM,gfx::L,600); Y+=26; if(L.empty()){ gfx::text(L"Nothing here",RC(X+14,Y,CW,24),12,0xFF666C76); Y+=30; }
-    for(size_t i=0;i<L.size();i++){ const wchar_t* d=L""; for(auto&k:kWidgets)if(L[i]==k.id)d=k.desc; RectF r=row(widgetName(L[i]),d); float bw=58,x=r.right-12-bw*4; gfx::fill(RC(x,r.top+9,bw*4,30),6,0xFF16171A);
-      for(int k=0;k<4;k++){ RectF b=RC(x+k*bw+2,r.top+11,bw-4,26); if(k==z)gfx::fill(b,5,ac()); else if(inView(b))gfx::fill(b,5,HOV); gfx::text(zn[k],b,12,k==z?onAc():TX,gfx::C); if(press(b)&&k!=z){ mvZ=z;mvI=i;mvTo=k;mvId=L[i]; } }
-      if(z<3)for(int k=0;k<2;k++){ RectF b=RC(x-64+k*28,r.top+11,26,26); bool en=k?i+1<L.size():i>0; if(en&&inView(b))gfx::fill(b,5,HOV); float cx=b.left+13,cy=b.top+13,s=k?1:-1; gfx::poly({{cx-4.5f,cy-2.2f*s},{cx,cy+2.3f*s},{cx+4.5f,cy-2.2f*s}},en?TX:0xFF50545C,false,1.6f); if(en&&press(b)){ mvZ=z;mvI=i;dir=k?1:-1; } } }
-    Y+=6; }
-  if(dir){ std::swap(cfg.zone[mvZ][mvI],cfg.zone[mvZ][mvI+dir]); changed=true; } else if(mvZ>=0){ if(mvZ<3)cfg.zone[mvZ].erase(cfg.zone[mvZ].begin()+mvI); if(mvTo<3){ auto&t=cfg.zone[mvTo]; if(!t.empty()&&t.back()=="desktop")t.insert(t.end()-1,mvId); else t.push_back(mvId);} changed=true; }
+static void pgButtons(){
+  heading(L"Size and spacing"); slider("ic",L"App icon size",cfg.iconSize,12,96); slider("gly",L"Symbol size",cfg.glyph,50,250,L"%",L"Wi-Fi, volume, battery and other symbols"); slider("bwid",L"Button width",cfg.btnWidth,20,140); slider("gap",L"Space between buttons",cfg.gap,0,30); slider("br",L"Button corner rounding",cfg.btnRadius,0,40);
+  heading(L"Mouse-over"); colour("hover",L"Highlight colour",cfg.hover); slider("hz",L"Grow when the mouse is over it",cfg.hoverZoom,0,60,L"%"); toggle(L"Show names",cfg.tooltips); toggle(L"Show window previews",cfg.previews);
+  heading(L"Open and active apps"); colour("active",L"Active app background",cfg.active); choice(L"Marker style",cfg.indicator,{L"None",L"Pill",L"Line",L"Dots"},0,62); slider("mw",L"Marker width",cfg.markerW,2,60); slider("mh",L"Marker thickness",cfg.markerH,1,12); colour("idle",L"Marker colour for open apps",cfg.idle); toggle(L"Show names next to icons",cfg.labels); slider("lw",L"Name width",cfg.labelWidth,60,400); toggle(L"Combine windows of the same app",cfg.combine);
+  heading(L"Pinned apps",L"Right-click any app on the bar to pin or unpin it."); if(rowBtn(L"Pin another app",L"Choose a program or shortcut",L"Browse...")){ wstring p=pick(PROGS,true); if(!p.empty()){ pinFile(p); changed=true; } }
+  AppP rm; for(auto&a:apps) if(a->pinned){ RectF q=row((L"         "+a->name).c_str()); if(a->icon)gfx::image(a->icon,RC(q.left+14,q.top+14,24,24)); if(button(RC(q.right-86,q.top+10,74,32),L"Unpin"))rm=a; } if(rm){ rm->pinned=false; savePinsFromApps(); refreshApps(); changed=true; }
 }
-static void pgApps(){
-  heading(L"App buttons"); toggle(L"Show names next to icons",cfg.labels); if(cfg.labels)slider("lw",L"Name width",cfg.labelWidth,60,400); toggle(L"Combine windows of the same app",cfg.combine); choice(L"Running marker",cfg.indicator,{L"None",L"Pill",L"Line",L"Dots"},0,62); toggle(L"Show window previews",cfg.previews,L"When the mouse rests on an app");
-  heading(L"Pinned apps",L"Right-click an app on the bar to pin or unpin it. Drag to reorder."); RectF r=row(L"Add an app",L"Choose a program or shortcut"); if(button(RC(r.right-112,r.top+9,100,30),L"Browse...")){ clicked=false; wchar_t b[1024]=L""; OPENFILENAMEW o={sizeof o}; o.hwndOwner=w; o.lpstrFilter=L"Programs and shortcuts\0*.exe;*.lnk\0All files\0*.*\0"; o.lpstrFile=b; o.nMaxFile=1024; o.Flags=OFN_NODEREFERENCELINKS|OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR; wchar_t sm[MAX_PATH]; SHGetFolderPathW(0,CSIDL_COMMON_PROGRAMS,0,0,sm); o.lpstrInitialDir=sm; if(GetOpenFileNameW(&o)){ pinFile(b); changed=true; } }
-  AppP rm; for(auto&a:apps) if(a->pinned){ RectF q=row((L"        "+a->name).c_str()); if(a->icon)gfx::image(a->icon,RC(q.left+12,q.top+12,24,24)); if(button(RC(q.right-82,q.top+9,70,30),L"Unpin"))rm=a; } if(rm){ rm->pinned=false; savePinsFromApps(); refreshApps(); changed=true; }
-  heading(L"Start button"); choice(L"Icon",cfg.startIcon,{L"Tiles",L"Ring",L"Dots",L"Picture"},0,72); if(cfg.startIcon==3){ RectF q=row(L"Picture",cfg.startImage.empty()?L"None chosen":cfg.startImage.c_str()); if(button(RC(q.right-112,q.top+9,100,30),L"Browse...")){ clicked=false; wchar_t b[1024]=L""; OPENFILENAMEW o={sizeof o}; o.hwndOwner=w; o.lpstrFilter=L"Pictures\0*.png;*.jpg;*.jpeg;*.ico;*.bmp;*.gif\0"; o.lpstrFile=b; o.nMaxFile=1024; o.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR; if(GetOpenFileNameW(&o)){ cfg.startImage=b; changed=true; } } }
+static string openItem; static bool jump=false;
+static void editItem(const string& id){
+  int g=cfgWhere(id); string p=id+"."; ItemStyle s=styleOf(id); Custom* cu=0; for(auto&c:cfg.customs)if(c.id==id)cu=&c; auto K=[&](const char* k){ static string b[12]; static int n; n=(n+1)%12; b[n]=p+k; return b[n].c_str(); };
+  if(g>=0){ int z=g<3?g:3,o=z; choice(L"   Side",z,{L"Left",L"Centre",L"Right",L"Free"},L"   Free means exactly where you dropped it",66); if(z!=o&&z<3)cfgPlace(id,z); else if(z!=o)z=o; g=cfgWhere(id); RectF r=row(L"   Order"); auto&v=cfg.groups[g].ids; int at=std::find(v.begin(),v.end(),id)-v.begin(); if(button(RC(r.right-196,r.top+10,88,32),L"Earlier")&&at>0){ std::swap(v[at],v[at-1]); changed=true; } if(button(RC(r.right-100,r.top+10,88,32),L"Later")&&at+1<(int)v.size()){ std::swap(v[at],v[at+1]); changed=true; } }
+  if(id=="apps")return;
+  if(cu){ choice(L"   Kind",cu->type,{L"Button",L"Text",L"Divider",L"Space"},0,66); if(cu->type<2){ RectF r=row(L"   Text",L"   What it says on the bar"); field(K("t"),RC(r.right-272,r.top+10,260,32),cu->label,L"Leave empty for a symbol"); r=row(L"   Opens",L"   A program, folder or website"); field(K("o"),RC(r.right-392,r.top+10,270,32),cu->target,L"https://..."); if(button(RC(r.right-114,r.top+10,102,32),L"Browse...")){ wstring q=pick(PROGS,true); if(!q.empty()){ cu->target=q; edId=""; changed=true; } } } }
+  if(id=="start"){ int v=cfg.startIcon==3?0:cfg.startIcon,o=v; choice(L"   Symbol",v,{L"Tiles",L"Ring",L"Dots"},0,66); if(v!=o)cfg.startIcon=v; }
+  if(id=="battery")toggle(L"   Show percentage",cfg.batteryText); if(id=="volume"){ toggle(L"   Show percentage",cfg.volumeText); slider("vs",L"   Change per scroll",cfg.volumeStep,1,20,L"%"); }
+  slider(K("size"),L"   Size",s.size,40,300,L"%"); slider(K("ex"),L"   Extra width",s.extra,-20,300);
+  bool app=id.compare(0,4,"app:")==0; if(!app&&id!="desktop"&&!cu&&id!="media"){ RectF r=row(L"   Text beside it"); field(K("l"),RC(r.right-272,r.top+10,260,32),s.label,L"None"); }
+  int own=s.fg!=0,o=own; toggle(L"   Use its own colour",own); if(own!=o)s.fg=own?cfg.fg|0xFF000000:0; if(s.fg){ colour(K("fg"),L"   Colour",s.fg); if(!s.fg)s.fg=0x01000000; } int bk=s.bg!=0,b0=bk; toggle(L"   Give it a background",bk); if(bk!=b0)s.bg=bk?(cfg.accent&0xFFFFFF)|0x55000000:0; if(s.bg){ colour(K("bg"),L"   Background",s.bg); if(!s.bg)s.bg=0x01000000; }
+  if(id!="desktop"&&(!cu||cu->type==0)){ RectF r=row(L"   Own picture",s.icon.empty()?L"   Replaces the symbol or icon":s.icon.c_str()); if(button(RC(r.right-114,r.top+10,102,32),L"Choose...")){ wstring q=pick(PICS); if(!q.empty()){ s.icon=q; changed=true; } } if(!s.icon.empty()&&button(RC(r.right-204,r.top+10,82,32),L"Remove")){ s.icon=L""; changed=true; } }
+  if(s.fg||s.bg||s.size!=100||s.extra||!s.icon.empty()||!s.label.empty())cfg.items[id]=s; else cfg.items.erase(id);
+  if(cu&&rowBtn(L"   Delete this item",0,L"Delete",true,0xFFC42B1C)){ cfgRemove(id); cfg.items.erase(id); cfg.customs.erase(cfg.customs.begin()+(cu-&cfg.customs[0])); openItem=""; changed=true; }
+  gap(8);
 }
-static void pgClock(){
-  heading(L"Clock"); toggle(L"24-hour time",cfg.clock24); toggle(L"Show seconds",cfg.seconds); toggle(L"Show the date",cfg.showDate); toggle(L"Show the day of the week",cfg.showDay); RectF r=row(L"Date format",L"d MMM yyyy gives 27 Dec 2026"); field("df",RC(r.right-192,r.top+9,180,30),cfg.dateFormat,L"Same as Windows");
-  heading(L"Status icons"); toggle(L"Show battery percentage",cfg.batteryText); toggle(L"Show volume percentage",cfg.volumeText); slider("vs",L"Volume step per scroll",cfg.volumeStep,1,20,L"%");
+static void pgItems(){
+  if(!flt.empty()){ return; } heading(L"Everything on the bar",L"Click an item to change it. You can also drag things straight on the bar.");
+  vector<int> order={0}; vector<int> mid; for(size_t i=1;i<cfg.groups.size();i++)if(i!=2)mid.push_back(i); std::stable_sort(mid.begin(),mid.end(),[](int a,int b){ return (a==1?500:cfg.groups[a].pos)<(b==1?500:cfg.groups[b].pos); }); order.insert(order.end(),mid.begin(),mid.end()); order.push_back(2);
+  vector<string> on,off; for(int g:order)for(auto&i:cfg.groups[g].ids)on.push_back(i); for(auto&k:kWidgets)if(std::find(on.begin(),on.end(),string(k.id))==on.end())off.push_back(k.id); for(auto&c:cfg.customs)if(std::find(on.begin(),on.end(),c.id)==on.end())off.push_back(c.id); if(!openItem.empty()&&openItem.compare(0,4,"app:")==0&&std::find(on.begin(),on.end(),openItem)==on.end())on.insert(on.begin(),openItem);
+  auto line=[&](const string& id,bool is){ wstring d; for(auto&k:kWidgets)if(id==k.id)d=k.desc; if(id.compare(0,4,"app:")==0)d=L"App"; if(auto c=customOf(id))d=c->target.empty()?L"Your own item":c->target; wstring n=itemName(id); if(jump&&id==openItem){ jump=false; scroll=std::max(0.f,Y+scroll-90); settingsInvalidate(); } bool op=openItem==id; RectF r=row(n.c_str(),d.c_str()); if(op)gfx::stroke(r,11,ac(),1.5f); bool isApp=id.compare(0,4,"app:")==0; RectF k=RC(r.right-88,r.top+16,40,20);
+    if(!isApp){ gfx::fill(k,10,is?ac():0xFF3A3D44); gfx::circle(is?k.right-10:k.left+10,k.top+10,6.5f,is?onAc():0xFFC9CDD4,true); if(press(RC(k.left-6,r.top,52,RW))){ if(is)cfgRemove(id); else cfgPlace(id,Z_RIGHT); clicked=false; changed=true; return; } }
+    float x=r.right-24,y=r.top+26,s=op?-1:1; gfx::poly({{x-5,y-2.5f*s},{x,y+2.5f*s},{x+5,y-2.5f*s}},DIM,false,1.7f); if(press(r)){ openItem=op?"":id; openCol="";edId=""; clicked=false; settingsInvalidate(); } if(openItem==id)editItem(id); };
+  for(auto&i:on)line(i,true);
+  heading(L"Add your own",L"A button that opens anything, some text, a divider, or empty space."); float bw=(CW-24)/4; const wchar_t* t[]={L"+ Button",L"+ Text",L"+ Divider",L"+ Space"}; for(int i=0;i<4;i++) if(button(RC(X+i*(bw+8),Y,bw,38),t[i])){ int n=1; string id; do id="my"+std::to_string(n++); while(customOf(id)); Custom c; c.id=id; c.type=i; if(i==1)c.label=L"Hello"; cfg.customs.push_back(c); cfgPlace(id,Z_LEFT); openItem=id; jump=true; clicked=false; changed=true; } Y+=46;
+  if(!off.empty())heading(L"Not on the bar"); for(auto&i:off)line(i,false);
 }
-static bool fileDlg(bool save,wstring& out){ wchar_t b[1024]=L"my-taskbar.txt"; if(!save)b[0]=0; OPENFILENAMEW o={sizeof o}; o.hwndOwner=w; o.lpstrFilter=L"Barsmith settings\0*.txt\0"; o.lpstrFile=b; o.nMaxFile=1024; o.lpstrDefExt=L"txt"; o.Flags=OFN_NOCHANGEDIR|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST); bool ok=save?GetSaveFileNameW(&o):GetOpenFileNameW(&o); out=b; return ok; }
+static void pgPop(){
+  heading(L"Windows that open from the bar",L"Wi-Fi, sound, battery, calendar, menus, previews and hidden icons."); slider("po",L"Window opacity",cfg.panelOpacity,15,100,L"%",L"Lower is more see-through"); slider("pr",L"Window corner rounding",cfg.panelRadius,0,40); toggle(L"Use the same colours as the bar",cfg.panelMatch); if(!cfg.panelMatch){ colour("pbg",L"Window colour",cfg.panelBg); colour("pfg",L"Window text colour",cfg.panelFg); } toggle(L"Thin outline",cfg.panelBorder);
+  gap(10); if(flt.empty()){ gfx::text(L"Try them",RC(X,Y,CW,22),12,DIM,gfx::L,600); Y+=28; const char* id[]={"network","volume","battery","time","calendar","sysmon"}; const wchar_t* n[]={L"Wi-Fi",L"Sound",L"Battery",L"Time",L"Calendar",L"System"}; float bw=(CW-40)/6; for(int i=0;i<6;i++) if(button(RC(X+i*(bw+8),Y,bw,36),n[i])){ RECT r; GetWindowRect(gBar,&r); POINT p={r.right-200,cfg.edge?r.bottom:r.top}; popPanel(id[i],p); } Y+=44; }
+}
+static void pgText(){
+  heading(L"Text"); if(rowBtn(L"Font",cfg.font.c_str(),L"Choose...")){ LOGFONTW lf={}; lstrcpynW(lf.lfFaceName,cfg.font.c_str(),LF_FACESIZE); lf.lfHeight=-16; CHOOSEFONTW cf={sizeof cf}; cf.hwndOwner=w; cf.lpLogFont=&lf; cf.Flags=CF_SCREENFONTS|CF_INITTOLOGFONTSTRUCT|CF_NOVERTFONTS|CF_NOSCRIPTSEL; clicked=false; if(ChooseFontW(&cf)){ cfg.font=lf.lfFaceName; changed=true; } } slider("fs",L"Text size",cfg.fontSize,8,28); toggle(L"Bold text",cfg.bold);
+  heading(L"Clock"); toggle(L"24-hour time",cfg.clock24); toggle(L"Show seconds",cfg.seconds); toggle(L"Show the date",cfg.showDate); toggle(L"Show the day of the week",cfg.showDay); toggle(L"Put the date under the time",cfg.stack); RectF r=row(L"Date style",L"d MMM yyyy gives 27 Dec 2026"); field("df",RC(r.right-212,r.top+10,200,32),cfg.dateFormat,L"Same as Windows"); r=row(L"Time style",L"HH:mm gives 19:05"); field("tf",RC(r.right-212,r.top+10,200,32),cfg.timeFormat,L"Automatic");
+}
+static void pgBehave(){
+  heading(L"Hiding"); toggle(L"Hide the bar when the mouse is not on it",cfg.autohide); slider("hd",L"Wait before hiding",cfg.hideDelay,0,5000,L" ms"); toggle(L"Hide during full-screen games and videos",cfg.hideFullscreen); toggle(L"Stop windows from covering the bar",cfg.reserve,L"Only when the bar does not hide itself");
+  heading(L"Movement"); toggle(L"Smooth animations",cfg.animate); slider("as",L"Animation speed",cfg.animSpeed,25,400,L"%");
+}
 static void pgSystem(){
   heading(L"Barsmith"); static int su=-1; if(su<0)su=startupGet(); int o=su; toggle(L"Start when I sign in to Windows",su); if(o!=su)startupSet(su);
-  RectF r=row(L"Save this design",L"Writes a file you can keep or share"); if(button(RC(r.right-112,r.top+9,100,30),L"Save...")){ clicked=false; wstring p; if(fileDlg(true,p))cfgSave(p); }
-  r=row(L"Load a design",L"Pinned apps stay as they are"); if(button(RC(r.right-112,r.top+9,100,30),L"Load...")){ clicked=false; wstring p; if(fileDlg(false,p)){ auto pins=cfg.pins; auto repo=cfg.repo; if(cfgLoad(p)){ cfg.pins=pins; cfg.repo=repo; changed=true; } else MessageBoxW(w,L"That file is not a Barsmith design.",APP_NAME,MB_ICONINFORMATION); } }
-  r=row(L"Reset everything",confirmReset?L"Click again to confirm. Pinned apps are kept.":L"Back to how it was on day one"); if(button(RC(r.right-112,r.top+9,100,30),confirmReset?L"Confirm":L"Reset",confirmReset,0xFFC42B1C)){ if(confirmReset){ auto pins=cfg.pins; auto repo=cfg.repo; cfgDefaults(cfg); cfg.pins=pins; cfg.repo=repo; changed=true; confirmReset=false; } else confirmReset=true; settingsInvalidate(); }
-  heading(L"Updates"); toggle(L"Update by itself",cfg.autoUpdate,L"Checks every 10 minutes, installs when the bar is not in use"); r=row(L"GitHub link"); field("repo",RC(r.right-392,r.top+9,380,30),cfg.repo,UPDATE_REPO);
-  { static wstring st; st=update::status(); if(st.empty())st=wstring(L"You are on version ")+APP_VER; r=row(L"Update now",st.c_str()); if(button(RC(r.right-112,r.top+9,100,30),update::busy()?L"Working...":L"Update",!update::busy())&&!update::busy()) update::run(); }
-  heading(L"Windows taskbar"); r=row(L"Exit Barsmith",L"Brings the normal taskbar straight back"); if(button(RC(r.right-112,r.top+9,100,30),L"Exit")){ PostMessageW(gBar,WM_CLOSE,0,0); } r=row(L"Emergency exit",L"Works from anywhere, even if the bar is off screen"); gfx::text(L"Ctrl + Alt + Shift + B",RC(r.right-190,r.top,176,RW),12.5f,TX,gfx::R,600);
-  Y+=8; gfx::text(wstring(L"Version ")+APP_VER,RC(X,Y,CW,20),12,DIM); Y+=24;
+  if(rowBtn(L"Reset everything",confirmReset?L"Click again to confirm. Pinned apps are kept.":L"Back to how it was on day one",confirmReset?L"Confirm":L"Reset",confirmReset,0xFFC42B1C)){ if(confirmReset){ auto pins=cfg.pins; auto repo=cfg.repo; cfgDefaults(cfg); cfg.pins=pins; cfg.repo=repo; changed=true; confirmReset=false; } else confirmReset=true; settingsInvalidate(); }
+  heading(L"Updates"); toggle(L"Update by itself",cfg.autoUpdate,L"Checks every 10 minutes, installs when the bar is not in use"); RectF r=row(L"GitHub link"); field("repo",RC(r.right-392,r.top+10,380,32),cfg.repo,UPDATE_REPO); { wstring st=update::status(); if(st.empty())st=wstring(L"You are on version ")+APP_VER; if(rowBtn(L"Update now",st.c_str(),update::busy()?L"Working...":L"Update",!update::busy())&&!update::busy()) update::run(); }
+  heading(L"Windows taskbar"); if(rowBtn(L"Exit Barsmith",L"Brings the normal taskbar straight back",L"Exit"))PostMessageW(gBar,WM_CLOSE,0,0); r=row(L"Emergency exit",L"Works from anywhere, even if the bar is off screen"); gfx::text(L"Ctrl + Alt + Shift + B",RC(r.right-200,r.top,186,RW),12.5f,TX,gfx::R,600);
 }
+// ---- undo ----
+static vector<string> hist; static size_t hpos=0;
+static void remember(){ string t=cfgText(false); if(!hist.empty()&&hist[hpos]==t)return; hist.resize(hist.empty()?0:hpos+1); hist.push_back(t); if(hist.size()>80)hist.erase(hist.begin()); hpos=hist.size()-1; }
+static void travel(int d){ remember(); if((d<0&&!hpos)||(d>0&&hpos+1>=hist.size()))return; hpos+=d; auto pins=cfg.pins; auto repo=cfg.repo; cfgParse(hist[hpos]); cfg.pins=pins; cfg.repo=repo; edId="";openCol=""; barApply(); cfgSaveSoon(); settingsInvalidate(); }
 static void frame(){
-  RECT rc; GetClientRect(w,&rc); if(rc.right<10)return; S=GetDpiForWindow(w)/96.f; if(!cv.begin(rc.right,rc.bottom,S))return; float W=rc.right/S,H=rc.bottom/S; gfx::clear(BG); gfx::fill(RC(0,0,190,H),0,SIDE); view=RC(0,0,W,H);
-  gfx::text(APP_NAME,RC(22,16,150,30),17,TX,gfx::L,700); const wchar_t* pg[]={L"Look",L"Size and position",L"Widgets",L"Apps and Start",L"Clock and status",L"System"};
-  for(int i=0;i<6;i++){ RectF r=RC(10,60+i*40,170,36); if(i==page)gfx::fill(r,7,0xFF26282D); else if(inView(r))gfx::fill(r,7,0xFF1B1D20); if(i==page)gfx::fill(RC(10,r.top+10,3,16),1.5f,ac()); gfx::text(pg[i],RC(26,r.top,150,36),13,i==page?TX:DIM,gfx::L,i==page?600:400); if(press(r)){ page=i;scroll=0;openCol="";edId="";confirmReset=false;clicked=false; settingsInvalidate(); } }
-  view=RC(190,0,W-190,H); CW=std::min(720.f,W-190-52); X=190+std::max(24.f,(W-190-CW)/2-4); Y=14-scroll; edSeen=false; gfx::clip(view);
-  void(*p[])()={pgLook,pgSize,pgWidgets,pgApps,pgClock,pgSystem}; p[page](); contentH=Y+scroll+20; 
-  if(contentH>H){ float th=std::max(30.f,H*H/contentH),ty=scroll/(contentH-H)*(H-th); gfx::fill(RC(W-9,ty+2,5,th-4),2.5f,0xFF4A4E56); } gfx::unclip(); cv.end();
-  if(!edSeen&&IsWindowVisible(ed)){ edId=""; ShowWindow(ed,SW_HIDE); SetFocus(w); }
-  clicked=false; if(changed){ changed=false; barApply(); cfgSaveSoon(); InvalidateRect(w,0,0); }
+  RECT rc; GetClientRect(w,&rc); if(rc.right<10)return; S=GetDpiForWindow(w)/96.f; if(!cv.begin(rc.right,rc.bottom,S))return; if(hist.empty())remember(); float W=rc.right/S,H=rc.bottom/S; gfx::clear(BG); view=RC(0,0,W,H); const float SB=206,TOP=66;
+  gfx::text(APP_NAME,RC(24,18,150,32),19,TX,gfx::L,700); const wchar_t* pg[]={L"Themes",L"Bar",L"Buttons and apps",L"Items",L"Pop-up windows",L"Text and clock",L"Behaviour",L"System"};
+  for(int i=0;i<8;i++){ RectF r=RC(12,TOP+i*42,SB-20,38); bool on=i==page&&flt.empty(); if(on)gfx::fill(r,11,ac()); else if(inView(r))gfx::fill(r,11,CARD); gfx::text(pg[i],RC(28,r.top,SB-44,38),13,on?onAc():TX,gfx::L,on?700:400); if(press(r)){ page=i;scroll=0;openCol="";edId="";flt=L"";confirmReset=false;clicked=false; settingsInvalidate(); } }
+  edSeen=false; CW=std::min(760.f,W-SB-44); X=SB+std::max(14.f,(W-SB-CW)/2-6); field("find",RC(X,16,CW-188,36),flt,L"Search every setting"); if(edId!="find"&&!flt.empty()&&button(RC(X+CW-222,20,30,28),L"\u00d7"))flt=L"";
+  if(button(RC(X+CW-180,16,86,36),L"Undo")){ clicked=false; act="undo"; } if(button(RC(X+CW-86,16,86,36),L"Redo")){ clicked=false; act="redo"; } string nav=act=="undo"||act=="redo"?act:""; if(!nav.empty())act="";
+  view=RC(SB,TOP,W-SB,H-TOP); Y=TOP-6-scroll; gfx::clip(view); void(*p[])()={pgThemes,pgBar,pgButtons,pgItems,pgPop,pgText,pgBehave,pgSystem}; if(flt.empty())p[page](); else { Y+=10; float y0=Y; for(auto f:p)f(); if(Y==y0)gfx::text(L"Nothing matches that",RC(X,Y,CW,40),14,DIM,gfx::C); } contentH=Y+scroll+24;
+  if(contentH>H){ float vh=H-TOP,th=std::max(34.f,vh*vh/(contentH-TOP)),ty=TOP+scroll/(contentH-H)*(vh-th); gfx::fill(RC(W-9,ty+2,5,th-4),2.5f,0xFF4A4E56); } gfx::unclip(); cv.end();
+  if(!edSeen&&IsWindowVisible(ed)){ edId=""; ShowWindow(ed,SW_HIDE); SetFocus(w); } if(scroll>std::max(0.f,contentH-H)){ scroll=std::max(0.f,contentH-H); InvalidateRect(w,0,0); }
+  clicked=false; if(!nav.empty()){ changed=false; travel(nav=="undo"?-1:1); return; } if(changed){ changed=false; barApply(); popRedraw(); cfgSaveSoon(); SetTimer(w,1,450,0); InvalidateRect(w,0,0); }
 }
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM a,LPARAM l){
   switch(m){
@@ -110,22 +137,25 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM a,LPARAM l){
   case WM_PAINT:{ PAINTSTRUCT ps; HDC d=BeginPaint(h,&ps); static bool in; if(!in){ in=true; frame(); in=false; } BitBlt(d,0,0,cv.w,cv.h,cv.dc,0,0,SRCCOPY); EndPaint(h,&ps); return 0; }
   case WM_MOUSEMOVE: mx=GET_X_LPARAM(l)/S;my=GET_Y_LPARAM(l)/S; if(down&&act.empty()&&mx>cv.w/S-16)act="sb"; if(act=="sb"){ float H=cv.h/S; scroll=std::max(0.f,std::min(contentH-H,my/H*(contentH-H))); } InvalidateRect(h,0,0); { TRACKMOUSEEVENT t={sizeof t,TME_LEAVE,h,0}; TrackMouseEvent(&t);} return 0;
   case WM_MOUSELEAVE: if(!down){ mx=my=-1; InvalidateRect(h,0,0);} return 0;
-  case WM_LBUTTONDOWN: SetFocus(h); if(!edId.empty()){ edId=""; } SetCapture(h); down=clicked=true; act=""; mx=GET_X_LPARAM(l)/S;my=GET_Y_LPARAM(l)/S; frame(); InvalidateRect(h,0,0); return 0;
+  case WM_LBUTTONDOWN: SetFocus(h); if(!edId.empty()){ edId=""; } popClose(); SetCapture(h); down=clicked=true; act=""; mx=GET_X_LPARAM(l)/S;my=GET_Y_LPARAM(l)/S; frame(); InvalidateRect(h,0,0); return 0;
   case WM_LBUTTONUP: down=false; act=""; if(GetCapture()==h)ReleaseCapture(); InvalidateRect(h,0,0); return 0;
   case WM_CAPTURECHANGED: down=false; act=""; return 0;
   case WM_MOUSEWHEEL: scroll-=GET_WHEEL_DELTA_WPARAM(a)*.6f; scroll=std::max(0.f,std::min(std::max(0.f,contentH-cv.h/S),scroll)); InvalidateRect(h,0,0); return 0;
   case WM_COMMAND: if(HIWORD(a)==EN_CHANGE)InvalidateRect(h,0,0); return 0;
-  case WM_CTLCOLOREDIT: SetTextColor((HDC)a,RGB(241,242,244)); SetBkColor((HDC)a,RGB(22,23,26)); return (LRESULT)edBr;
+  case WM_CTLCOLOREDIT: SetTextColor((HDC)a,RGB(241,242,244)); SetBkColor((HDC)a,RGB(14,15,17)); return (LRESULT)edBr;
   case WM_SIZE: scroll=std::max(0.f,std::min(std::max(0.f,contentH-HIWORD(l)/S),scroll)); InvalidateRect(h,0,0); return 0;
-  case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize={(LONG)(760*S),(LONG)(420*S)}; return 0;
+  case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize={(LONG)(820*S),(LONG)(460*S)}; return 0;
   case WM_DPICHANGED:{ RECT* r=(RECT*)l; SetWindowPos(h,0,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE); return 0; }
-  case WM_CLOSE: ShowWindow(h,SW_HIDE); cfgSave(cfgPath()); return 0;
+  case WM_TIMER: KillTimer(h,1); if(down)SetTimer(h,1,450,0); else remember(); return 0;
+  case WM_KEYDOWN: if(GetKeyState(VK_CONTROL)<0){ if(a=='Z')travel(-1); if(a=='Y')travel(1); } return 0;
+  case WM_CLOSE: ShowWindow(h,SW_HIDE); barKick(); cfgSave(cfgPath()); return 0;
   }
   return DefWindowProcW(h,m,a,l);
 }
-void openSettings(int p){
-  if(!w){ WNDCLASSW c={}; c.lpfnWndProc=proc; c.hInstance=gInst; c.hCursor=LoadCursor(0,IDC_ARROW); c.hIcon=LoadIconW(gInst,MAKEINTRESOURCEW(1)); c.lpszClassName=L"BarsmithSettings"; RegisterClassW(&c); S=GetDpiForSystem()/96.f; RECT wa; SystemParametersInfoW(SPI_GETWORKAREA,0,&wa,0); { MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromWindow(gBar,MONITOR_DEFAULTTOPRIMARY),&mi); int bh=(int)((cfg.height+cfg.marginY)*S)+4; if(cfg.edge)wa.top=std::max(wa.top,mi.rcMonitor.top+bh); else wa.bottom=std::min(wa.bottom,mi.rcMonitor.bottom-bh); } int W=std::min((int)(980*S),(int)(wa.right-wa.left)-20),H=std::min((int)(700*S),(int)(wa.bottom-wa.top)-20);
+void openSettings(int p,const string& item){
+  if(!item.empty()){ openItem=item; jump=true; scroll=0; flt=L""; edId=""; openCol=""; }
+  if(!w){ WNDCLASSW c={}; c.lpfnWndProc=proc; c.hInstance=gInst; c.hCursor=LoadCursor(0,IDC_ARROW); c.hIcon=LoadIconW(gInst,MAKEINTRESOURCEW(1)); c.lpszClassName=L"BarsmithSettings"; RegisterClassW(&c); S=GetDpiForSystem()/96.f; RECT wa; SystemParametersInfoW(SPI_GETWORKAREA,0,&wa,0); { MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromWindow(gBar,MONITOR_DEFAULTTOPRIMARY),&mi); int bh=(int)((cfg.height+cfg.marginY)*S)+4; if(cfg.edge)wa.top=std::max(wa.top,mi.rcMonitor.top+bh); else wa.bottom=std::min(wa.bottom,mi.rcMonitor.bottom-bh); } int W=std::min((int)(1040*S),(int)(wa.right-wa.left)-20),H=std::min((int)(740*S),(int)(wa.bottom-wa.top)-20);
     w=CreateWindowExW(0,L"BarsmithSettings",L"Barsmith settings",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,wa.left+(wa.right-wa.left-W)/2,wa.top+(wa.bottom-wa.top-H)/2,W,H,0,0,gInst,0); BOOL dk=TRUE; DwmSetWindowAttribute(w,(DWMWINDOWATTRIBUTE)20,&dk,sizeof dk);
-    edBr=CreateSolidBrush(RGB(22,23,26)); ed=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_AUTOHSCROLL,0,0,10,10,w,(HMENU)1,gInst,0); edFont=CreateFontW(-(int)(13*S),0,0,0,400,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI"); SendMessageW(ed,WM_SETFONT,(WPARAM)edFont,0); }
-  if(p)page=p; ShowWindow(w,IsIconic(w)?SW_RESTORE:SW_SHOW); SetForegroundWindow(w); InvalidateRect(w,0,0);
+    edBr=CreateSolidBrush(RGB(14,15,17)); ed=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_AUTOHSCROLL,0,0,10,10,w,(HMENU)1,gInst,0); edFont=CreateFontW(-(int)(13*S),0,0,0,400,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI"); SendMessageW(ed,WM_SETFONT,(WPARAM)edFont,0); }
+  if(p)page=p; barInvalidate(); ShowWindow(w,IsIconic(w)?SW_RESTORE:SW_SHOW); SetForegroundWindow(w); InvalidateRect(w,0,0);
 }

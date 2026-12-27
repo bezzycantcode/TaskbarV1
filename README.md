@@ -19,7 +19,9 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/settings.cpp` | The settings window |
 | `src/config.cpp` | Settings list, themes, saving and loading |
 | `src/apps.cpp` | Running apps, pinned apps, icons |
-| `src/popup.cpp` | Menus, tooltips, window previews |
+| `src/popup.cpp` | Menus, tooltips, previews, and the frame for every pop-up window |
+| `src/panels.cpp` | The Wi-Fi, sound, battery, time, calendar and system windows |
+| `src/controls.cpp` | Talks to Windows for Wi-Fi, sound devices, brightness and power mode |
 | `src/shell.cpp` | Hiding and restoring the Windows taskbar; volume, Wi-Fi, battery |
 | `src/tray.cpp` | Hidden icons (Discord, Steam and so on) |
 | `src/update.cpp` | The Update button |

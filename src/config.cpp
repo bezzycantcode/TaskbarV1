@@ -10,11 +10,11 @@ const vector<WidgetInfo> kWidgets={
  {"media",L"Media controls",L"Previous, play/pause, next"},
  {"sysmon",L"System monitor",L"Processor and memory use"},
  {"tray",L"Hidden icons",L"Discord, Steam and other background apps"},
- {"network",L"Network",L"Wi-Fi strength; opens quick settings"},
+ {"network",L"Network",L"Signal strength and nearby networks"},
  {"volume",L"Volume",L"Scroll to change, middle-click to mute"},
  {"battery",L"Battery",L"Charge level"},
- {"clock",L"Clock",L"Time and date; opens notifications"},
- {"settings",L"Settings button",L"Opens this window"},
+ {"clock",L"Clock",L"Click the time for a timer, the date for a calendar"},
+ {"settings",L"Settings button",L"A shortcut to this window"},
  {"desktop",L"Show desktop",L"Thin strip that minimises everything"}};
 const wchar_t* widgetName(const string& id){ for(auto&w:kWidgets) if(id==w.id) return w.name; return L""; }
 
@@ -27,64 +27,84 @@ int winBuild(){ static int b=0; if(!b){ typedef LONG(WINAPI*F)(OSVERSIONINFOW*);
 static DWORD regDword(const wchar_t* k,const wchar_t* n,DWORD def){ DWORD v=def,s=4; if(RegGetValueW(HKEY_CURRENT_USER,k,n,RRF_RT_REG_DWORD,0,&v,&s))return def; return v; }
 static Col sysAccent(){ DWORD v=regDword(L"Software\\Microsoft\\Windows\\DWM",L"AccentColor",0xFFFFC24C); return 0xFF000000|((v&0xFF)<<16)|(v&0xFF00)|((v>>16)&0xFF); }
 
-const vector<const wchar_t*> kThemes={L"Windows dark",L"Windows light",L"Floating island",L"Compact dock",L"Clear",L"Classic grey",L"Espresso",L"Neon"};
+const vector<const wchar_t*> kThemes={L"Midnight",L"Daylight",L"Smoke glass",L"Dock",L"Invisible",L"Slate",L"Espresso",L"Neon"};
 void applyTheme(int i){
   Config& c=cfg;
-  c.height=48;c.marginX=0;c.marginY=0;c.radius=0;c.fit=0;c.gradient=0;c.borderW=1;c.btnRadius=6;c.iconSize=24;c.btnWidth=44;c.gap=2;c.pad=8;c.indicator=1;c.labels=0;c.combine=1;c.font=L"Segoe UI";c.fontSize=12;c.bold=0;
+  c.height=52;c.marginX=12;c.marginY=8;c.radius=16;c.fit=0;c.gradient=0;c.borderW=1;c.btnRadius=11;c.iconSize=26;c.btnWidth=46;c.gap=3;c.pad=8;c.indicator=1;c.labels=0;c.combine=1;c.font=L"Segoe UI";c.fontSize=12;c.bold=0;c.panelMatch=1;c.panelRadius=16;c.panelOpacity=96;c.panelBorder=1;c.markerW=16;c.markerH=3;
   c.accent=sysAccent();
-  auto dark=[&]{ c.bg=0xF51C1C1C;c.bg2=0xF5101010;c.border=0x22FFFFFF;c.fg=0xFFFFFFFF;c.idle=0xFF9A9A9A;c.hover=0x1CFFFFFF;c.active=0x26FFFFFF; };
+  auto dark=[&]{ c.bg=0xEB15171C;c.bg2=0xEB0C0D10;c.border=0x24FFFFFF;c.fg=0xFFF4F6FA;c.idle=0xFF8B919C;c.hover=0x1CFFFFFF;c.active=0x26FFFFFF; };
   switch(i){
   default: dark(); break;
-  case 1: c.bg=0xF5EEF1F5;c.bg2=0xF5DDE3EA;c.border=0x1F000000;c.fg=0xFF1B1B1B;c.idle=0xFF868686;c.hover=0x14000000;c.active=0xC8FFFFFF; break;
-  case 2: dark(); c.marginX=12;c.marginY=8;c.radius=14;c.bg=0xF0181B22;c.border=0x30FFFFFF;c.btnRadius=9; break;
-  case 3: dark(); c.fit=1;c.marginY=8;c.radius=18;c.height=60;c.iconSize=36;c.btnWidth=52;c.gap=4;c.pad=10;c.indicator=3;c.bg=0xE620242C;c.btnRadius=12; break;
-  case 4: dark(); c.bg=0x00000000;c.border=0;c.borderW=0;c.hover=0x33FFFFFF;c.active=0x40FFFFFF; break;
-  case 5: c.height=34;c.bg=0xFFD4D0C8;c.bg2=0xFFBDB8AE;c.gradient=1;c.border=0xFFFFFFFF;c.fg=0xFF111111;c.accent=0xFF0A246A;c.idle=0xFF7A766C;c.hover=0x40FFFFFF;c.active=0x90FFFFFF;c.btnRadius=0;c.iconSize=18;c.btnWidth=32;c.labels=1;c.combine=0;c.labelWidth=150;c.indicator=2;c.font=L"Tahoma";c.fontSize=11; break;
-  case 6: c.bg=0xFF2B1D16;c.bg2=0xFF1C120D;c.gradient=1;c.border=0x33E8C9A0;c.fg=0xFFF6E9DA;c.accent=0xFFE0A15A;c.idle=0xFF8C7462;c.hover=0x1FF6E9DA;c.active=0x30E0A15A;c.btnRadius=8;c.indicator=3; break;
-  case 7: c.bg=0xF20B0B1A;c.bg2=0xF21D0B2E;c.gradient=1;c.border=0xFFB14CFF;c.borderW=2;c.fg=0xFFE9F7FF;c.accent=0xFF26F0D9;c.idle=0xFFB14CFF;c.hover=0x3326F0D9;c.active=0x44B14CFF;c.btnRadius=4;c.indicator=2; break;
+  case 1: c.bg=0xF0F6F7FA;c.bg2=0xF0E3E7EE;c.border=0x1C000000;c.fg=0xFF1A1C20;c.idle=0xFF8A8F98;c.hover=0x12000000;c.active=0x1E000000; break;
+  case 2: dark(); c.bg=0xA6181B22;c.border=0x38FFFFFF;c.radius=22;c.btnRadius=14;c.panelOpacity=88;c.panelRadius=20; break;
+  case 3: dark(); c.fit=1;c.height=64;c.radius=22;c.iconSize=38;c.btnWidth=54;c.gap=4;c.pad=10;c.indicator=3;c.btnRadius=15;c.hoverZoom=15; break;
+  case 4: dark(); c.bg=0x00101216;c.border=0;c.borderW=0;c.hover=0x33FFFFFF;c.active=0x40FFFFFF; break;
+  case 5: c.bg=0xF52E343D;c.bg2=0xF5222730;c.gradient=1;c.border=0x30FFFFFF;c.fg=0xFFE8ECF2;c.accent=0xFF7FB0FF;c.idle=0xFF7C8593;c.hover=0x1FFFFFFF;c.active=0x2EFFFFFF;c.labels=1;c.combine=0; break;
+  case 6: c.bg=0xF52B1D16;c.bg2=0xF51C120D;c.gradient=1;c.border=0x33E8C9A0;c.fg=0xFFF6E9DA;c.accent=0xFFE0A15A;c.idle=0xFF8C7462;c.hover=0x1FF6E9DA;c.active=0x30E0A15A;c.indicator=3; break;
+  case 7: c.bg=0xEB0B0B1A;c.bg2=0xEB1D0B2E;c.gradient=1;c.border=0xB3B14CFF;c.fg=0xFFE9F7FF;c.accent=0xFF26F0D9;c.idle=0xFFB14CFF;c.hover=0x3326F0D9;c.active=0x44B14CFF; break;
   }
 }
 void cfgDefaults(Config& c){
-  c=Config(); 
+  c=Config();
   c.edge=0;c.labelWidth=150;c.previews=1;c.clock24=1;c.seconds=0;c.showDate=1;c.showDay=0;c.dateFormat=L"";
   c.startIcon=0;c.batteryText=0;c.volumeText=0;c.volumeStep=2;c.reserve=1;c.autohide=1;c.hideFullscreen=1;c.animate=1;c.autoUpdate=1;
-  bool w11=winBuild()>=22000||winBuild()<100;
-  vector<string> main={"start","search","taskview","apps"};
-  if(w11) c.zone[Z_CENTER]=main; else c.zone[Z_LEFT]=main;
-  c.zone[Z_RIGHT]={"tray","network","volume","battery","clock","desktop"};
-  if(&c==&cfg) applyTheme(regDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"SystemUsesLightTheme",0)?1:0);
+  c.panelMatch=1;c.panelBg=0xFF15171C;c.panelFg=0xFFF4F6FA;c.panelOpacity=96;c.panelRadius=16;c.panelBorder=1;c.glyph=100;c.hoverZoom=8;c.hideDelay=350;c.animSpeed=100;c.markerW=16;c.markerH=3;c.tooltips=1;c.stack=1;
+  c.groups.resize(3); c.groups[Z_CENTER].ids={"start","apps"}; c.groups[Z_RIGHT].ids={"tray","network","volume","battery","clock"};
+  applyTheme(regDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"SystemUsesLightTheme",0)?1:0);
 }
+// ---- where things sit ----
+int cfgWhere(const string& id){ for(size_t g=0;g<cfg.groups.size();g++) for(auto&i:cfg.groups[g].ids) if(i==id)return g; return -1; }
+void cfgRemove(const string& id){ for(auto&g:cfg.groups) g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),id),g.ids.end()); for(size_t i=3;i<cfg.groups.size();) if(cfg.groups[i].ids.empty())cfg.groups.erase(cfg.groups.begin()+i); else i++; }
+void cfgPlace(const string& id,int g,int at){ cfgRemove(id); if(g>=(int)cfg.groups.size())g=Z_RIGHT; auto&v=cfg.groups[g].ids; v.insert(at<0||at>(int)v.size()?v.end():v.begin()+at,id); }
+const Custom* customOf(const string& id){ for(auto&c:cfg.customs) if(c.id==id)return &c; return 0; }
+ItemStyle styleOf(const string& id){ auto i=cfg.items.find(id); return i==cfg.items.end()?ItemStyle():i->second; }
+wstring itemName(const string& id){ if(auto c=customOf(id)){ static const wchar_t* t[]={L"Button",L"Text",L"Divider",L"Empty space"}; return c->label.empty()?t[c->type&3]:c->label; } if(id.compare(0,4,"app:")==0){ for(auto&a:apps) if(appId(*a)==id)return a->name; return L"App (not open)"; } return widgetName(id); }
 struct Field{ const char* k; int Config::*i; Col Config::*c; wstring Config::*s; int lo,hi; };
 #define I(n,lo,hi) {#n,&Config::n,0,0,lo,hi}
 #define CC(n) {#n,0,&Config::n,0,0,0}
 #define SS(n) {#n,0,0,&Config::n,0,0}
 static const Field F[]={ I(edge,0,1),I(height,24,120),I(marginX,0,600),I(marginY,0,60),I(radius,0,60),I(fit,0,1),CC(bg),CC(bg2),I(gradient,0,1),CC(border),I(borderW,0,6),CC(fg),CC(accent),CC(idle),CC(hover),CC(active),
  I(btnRadius,0,40),I(iconSize,12,96),I(btnWidth,20,140),I(gap,0,30),I(pad,0,40),SS(font),I(fontSize,8,28),I(bold,0,1),I(labels,0,1),I(labelWidth,60,400),I(combine,0,1),I(indicator,0,3),I(previews,0,1),
- I(clock24,0,1),I(seconds,0,1),I(showDate,0,1),I(showDay,0,1),SS(dateFormat),I(startIcon,0,3),SS(startImage),SS(repo),I(autoUpdate,0,1),I(batteryText,0,1),I(volumeText,0,1),I(volumeStep,1,20),I(reserve,0,1),I(autohide,0,1),I(hideFullscreen,0,1),I(animate,0,1)};
+ I(clock24,0,1),I(seconds,0,1),I(showDate,0,1),I(showDay,0,1),SS(dateFormat),I(startIcon,0,3),SS(startImage),SS(repo),I(autoUpdate,0,1),I(panelMatch,0,1),CC(panelBg),CC(panelFg),I(panelOpacity,15,100),I(panelRadius,0,40),I(panelBorder,0,1),I(glyph,50,250),I(hoverZoom,0,60),I(hideDelay,0,5000),I(animSpeed,25,400),I(markerW,2,60),I(markerH,1,12),I(tooltips,0,1),I(stack,0,1),SS(timeFormat),I(batteryText,0,1),I(volumeText,0,1),I(volumeStep,1,20),I(reserve,0,1),I(autohide,0,1),I(hideFullscreen,0,1),I(animate,0,1)};
 static vector<string> split(const string& s,char d){ vector<string> v; string t; std::stringstream ss(s); while(std::getline(ss,t,d)) v.push_back(t); return v; }
 static bool readAll(const wstring& p,string& out){ HANDLE h=CreateFileW(p.c_str(),GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,0,0); if(h==INVALID_HANDLE_VALUE)return false; char b[4096]; DWORD n; while(ReadFile(h,b,sizeof b,&n,0)&&n) out.append(b,n); CloseHandle(h); return true; }
-bool cfgLoad(const wstring& path){
-  string all; if(!readAll(path,all)||all.find("barsmith")==string::npos) return false;
-  Config keep=cfg; bool gotZone=false; vector<Pin> pins; vector<string> z[3]; vector<string> seen;
+bool cfgLoad(const wstring& path){ string all; return readAll(path,all)&&cfgParse(all); }
+static wstring clean(wstring s){ for(auto&c:s) if(c==L'|'||c==L'\r'||c==L'\n')c=L' '; return s; }
+bool cfgParse(const string& all){
+  if(all.find("barsmith")==string::npos) return false; bool v3=all.compare(0,22,"# barsmith settings v3")==0,v2=all.compare(0,22,"# barsmith settings v2")==0;
+  Config keep=cfg; bool gotZone=false; vector<Pin> pins; vector<Group> G(3); vector<string> seen; keep.items.clear(); keep.customs.clear();
+  auto ids=[&](const string& v){ vector<string> o; for(auto&w:split(v,',')) if(!w.empty()&&std::find(seen.begin(),seen.end(),w)==seen.end()){ o.push_back(w); seen.push_back(w);} return o; };
   for(string ln:split(all,'\n')){
     if(!ln.empty()&&ln.back()=='\r')ln.pop_back();
     size_t e=ln.find('='); if(e==string::npos||ln[0]=='#')continue;
     string k=ln.substr(0,e),v=ln.substr(e+1);
     if(k=="pin"){ auto p=split(v,'|'); p.resize(4); if(!p[0].empty()) pins.push_back({widen(p[0]),widen(p[1]),widen(p[2]),widen(p[3])}); continue; }
-    int zi=k=="left"?0:k=="centre"?1:k=="right"?2:-1;
-    if(zi>=0){ gotZone=true; for(auto&w:split(v,',')) if(*widgetName(w)&&std::find(seen.begin(),seen.end(),w)==seen.end()){ z[zi].push_back(w); seen.push_back(w);} continue; }
+    if(k=="item"){ auto p=split(v,'|'); p.resize(7); ItemStyle s; s.fg=strtoul(p[1].c_str(),0,16); s.bg=strtoul(p[2].c_str(),0,16); s.size=std::max(40,std::min(300,atoi(p[3].c_str()))); s.extra=std::max(-20,std::min(300,atoi(p[4].c_str()))); s.icon=widen(p[5]); s.label=widen(p[6]); if(!p[0].empty())keep.items[p[0]]=s; continue; }
+    if(k=="custom"){ auto p=split(v,'|'); p.resize(4); Custom c; c.id=p[0]; c.type=std::max(0,std::min(3,atoi(p[1].c_str()))); c.label=widen(p[2]); c.target=widen(p[3]); if(!c.id.empty())keep.customs.push_back(c); continue; }
+    int zi=k=="left"?0:k=="centre"?1:k=="right"?2:-1; if(zi>=0){ gotZone=true; G[zi].ids=ids(v); continue; }
+    if(k=="free"){ size_t c=v.find(':'); if(c!=string::npos){ Group g; g.pos=std::max(0,std::min(1000,atoi(v.c_str()))); g.ids=ids(v.substr(c+1)); if(!g.ids.empty())G.push_back(g); } continue; }
     for(auto&f:F) if(k==f.k){ if(f.i) keep.*f.i=std::max(f.lo,std::min(f.hi,atoi(v.c_str()))); else if(f.c) keep.*f.c=(Col)strtoul(v.c_str()+(v[0]=='#'),0,16); else keep.*f.s=widen(v); }
   }
-  if(gotZone) for(int i=0;i<3;i++) keep.zone[i]=z[i];
-  keep.pins=pins; if(all.compare(0,22,"# barsmith settings v2"))keep.autohide=1; cfg=keep; return true;
+  for(auto&g:G) g.ids.erase(std::remove_if(g.ids.begin(),g.ids.end(),[&](const string& i){ if(*widgetName(i)||i.compare(0,4,"app:")==0)return false; for(auto&c:keep.customs)if(c.id==i)return false; return true; }),g.ids.end());
+  if(gotZone) keep.groups=G; keep.pins=pins;
+  if(!v3){ // designs from before 0.2: keep the colours and layout, bring the shape up to date
+    if(!v2)keep.autohide=1; Config fresh; { Config t=cfg; cfgDefaults(cfg); fresh=cfg; cfg=t; }
+    if(!keep.radius)keep.radius=fresh.radius; if(!keep.marginX)keep.marginX=fresh.marginX; if(!keep.marginY)keep.marginY=fresh.marginY; if(keep.height==48)keep.height=fresh.height; if(keep.iconSize==24)keep.iconSize=fresh.iconSize; if(keep.btnWidth==44)keep.btnWidth=fresh.btnWidth; keep.btnRadius=std::max(keep.btnRadius,10); if(keep.gap==2)keep.gap=3;
+    if(keep.bg==0xF51C1C1C||keep.bg==0xF5EEF1F5){ keep.bg=fresh.bg; keep.border=fresh.border; keep.fg=fresh.fg; keep.hover=fresh.hover; keep.active=fresh.active; keep.idle=fresh.idle; }
+    for(auto&g:keep.groups){ bool st=std::find(g.ids.begin(),g.ids.end(),"start")!=g.ids.end(); if(st)g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),"search"),g.ids.end()); g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),"desktop"),g.ids.end()); } }
+  cfg=keep; return true;
+}
+string cfgText(bool pins){
+  string o="# barsmith settings v3 - you can edit this by hand; colours are #AARRGGBB (AA = opacity)\r\n"; char b[96];
+  for(auto&f:F){ o+=f.k; o+="="; if(f.i)o+=std::to_string(cfg.*f.i); else if(f.c){ snprintf(b,96,"#%08X",cfg.*f.c); o+=b; } else o+=narrow(clean(cfg.*f.s)); o+="\r\n"; }
+  for(auto&c:cfg.customs) o+="custom="+c.id+"|"+std::to_string(c.type)+"|"+narrow(clean(c.label))+"|"+narrow(clean(c.target))+"\r\n";
+  for(auto&i:cfg.items){ auto&s=i.second; snprintf(b,96,"|%08X|%08X|%d|%d|",s.fg,s.bg,s.size,s.extra); o+="item="+i.first+b+narrow(clean(s.icon))+"|"+narrow(clean(s.label))+"\r\n"; }
+  const char* zn[]={"left=","centre=","right="}; for(size_t i=0;i<cfg.groups.size();i++){ auto&g=cfg.groups[i]; o+=i<3?string(zn[i]):"free="+std::to_string(g.pos)+":"; for(size_t j=0;j<g.ids.size();j++){ if(j)o+=","; o+=g.ids[j]; } o+="\r\n"; }
+  if(pins)for(auto&p:cfg.pins) o+="pin="+narrow(clean(p.launch))+"|"+narrow(p.aumid)+"|"+narrow(p.exe)+"|"+narrow(clean(p.name))+"\r\n";
+  return o;
 }
 void cfgSave(const wstring& path){
-  string o="# barsmith settings v2 - you can edit this by hand; colours are #AARRGGBB (AA = opacity)\r\n"; char b[64];
-  for(auto&f:F){ o+=f.k; o+="="; if(f.i)o+=std::to_string(cfg.*f.i); else if(f.c){ snprintf(b,64,"#%08X",cfg.*f.c); o+=b; } else o+=narrow(cfg.*f.s); o+="\r\n"; }
-  const char* zn[]={"left","centre","right"};
-  for(int i=0;i<3;i++){ o+=zn[i]; o+="="; for(size_t j=0;j<cfg.zone[i].size();j++){ if(j)o+=","; o+=cfg.zone[i][j]; } o+="\r\n"; }
-  for(auto&p:cfg.pins) o+="pin="+narrow(p.launch)+"|"+narrow(p.aumid)+"|"+narrow(p.exe)+"|"+narrow(p.name)+"\r\n";
-  wstring tmp=path+L".tmp"; HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,0,CREATE_ALWAYS,0,0); if(h==INVALID_HANDLE_VALUE)return;
+  string o=cfgText(true); wstring tmp=path+L".tmp"; HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,0,CREATE_ALWAYS,0,0); if(h==INVALID_HANDLE_VALUE)return;
   DWORD n=0; bool ok=WriteFile(h,o.data(),o.size(),&n,0)&&n==o.size(); CloseHandle(h);
   if(ok) MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING);
 }

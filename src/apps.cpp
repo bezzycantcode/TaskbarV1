@@ -11,6 +11,7 @@ static wstring baseName(const wstring& p){ size_t a=p.find_last_of(L"\\/"); wstr
 wstring winTitle(HWND h){ wchar_t b[300]=L""; InternalGetWindowText(h,b,300); return b; }
 static wstring explorerExe(){ wchar_t b[MAX_PATH]; GetWindowsDirectoryW(b,MAX_PATH); return wstring(b)+L"\\explorer.exe"; }
 
+string appId(const App& a){ wstring k=lower(!a.aumid.empty()?a.aumid:!a.exe.empty()?a.exe:a.launch); unsigned h=2166136261u; for(wchar_t c:k){ h^=c; h*=16777619u; } char b[20]; snprintf(b,20,"app:%08x",h); return b; }
 struct WinInfo{ wstring aumid,exe,name; DWORD pid=0; DWORD born=0; bool settled=false; };
 static std::map<HWND,WinInfo> info;
 static wstring storeStr(IPropertyStore* ps,const PROPERTYKEY& k){ wstring r; PROPVARIANT v; PropVariantInit(&v); if(SUCCEEDED(ps->GetValue(k,&v))&&v.vt==VT_LPWSTR&&v.pwszVal) r=v.pwszVal; PropVariantClear(&v); return r; }
@@ -21,6 +22,7 @@ static wstring fileDesc(const wstring& exe){
   while(!out.empty()&&iswspace(out.back()))out.pop_back();
   if(out.empty())out=baseName(exe); return cache[exe]=out;
 }
+wstring exeName(const wstring& e){ return fileDesc(e); }
 static WinInfo& winInfo(HWND h){
   WinInfo& w=info[h]; DWORD now=GetTickCount(); if(!w.born)w.born=now|1; if(w.settled)return w;
   if(now-w.born>4000)w.settled=true;   // apps may set their identity just after opening

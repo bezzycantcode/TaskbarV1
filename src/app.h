@@ -28,10 +28,13 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.1.4"
+#define APP_VER  L"0.2.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
+struct Group { int pos=0; vector<string> ids; };          // first three are left / centre / right, the rest sit at pos (0-1000 across the bar)
+struct ItemStyle { Col fg=0,bg=0; int size=100,extra=0; wstring icon,label; };
+struct Custom { string id; int type=0; wstring label,target; };   // 0 button, 1 text, 2 divider, 3 gap
 struct Pin { wstring launch, aumid, exe, name; };
 struct Config {
   int edge, height, marginX, marginY, radius, fit;
@@ -45,7 +48,9 @@ struct Config {
   int batteryText, volumeText, volumeStep;
   int reserve, autohide, hideFullscreen, animate;
   wstring repo; int autoUpdate;
-  vector<string> zone[3];
+  int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
+  int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
+  vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs;
   vector<Pin> pins;
 };
 extern Config cfg;
@@ -56,6 +61,10 @@ extern const vector<const wchar_t*> kThemes;
 void applyTheme(int i);
 void cfgDefaults(Config& c);
 bool cfgLoad(const wstring& path);
+string cfgText(bool pins); bool cfgParse(const string& text);
+void cfgPlace(const string& id,int group,int at=-1); void cfgRemove(const string& id); int cfgWhere(const string& id);
+const Custom* customOf(const string& id); wstring itemName(const string& id); ItemStyle styleOf(const string& id);
+string appId(const struct App& a); wstring exeName(const wstring& exe);
 void cfgSave(const wstring& path);
 void cfgSaveSoon();
 wstring cfgPath(); wstring dataDir();
@@ -86,7 +95,7 @@ namespace gfx {
   void text(const wstring& t,RectF r,float size,Col c,int align=L,int weight=400,const wstring& font=L"",bool wrap=false);
   float measure(const wstring& t,float size,int weight=400,const wstring& font=L"");
   void clip(RectF r); void unclip();
-  void offset(float dx,float dy);
+  void offset(float dx,float dy); void zoom(float cx,float cy,float k);
   PixP loadImage(const wstring& path,int maxSize=256);
   PixP fromHBITMAP(HBITMAP b); PixP fromHICON(HICON i,int size);
 }
@@ -119,9 +128,20 @@ namespace shell {
   struct Status { float vol=0; bool muted=false, audio=false; int wifi=-1; bool net=false; wstring ssid; int bat=-1; bool charging=false; int cpu=0, ram=0; };
   extern Status st;
   bool pollFast(); bool pollSlow();
-  void setVolume(float); void toggleMute();
+  void setVolume(float); void toggleMute(); void audioReset();
 }
 
+// ---------- controls behind the Wi-Fi, volume and battery windows ----------
+namespace net {
+  struct Net{ wstring ssid,profile; int q=0; bool secure=false,on=false; int auth=0; };
+  struct State{ vector<Net> list; bool has=false,radio=true,denied=false,busy=false; wstring msg; };
+  State get(); void refresh(bool scan); void connect(const Net&,const wstring& pw); void disconnect(); void setRadio(bool);
+}
+namespace audio {
+  struct Dev{ wstring id,name; bool on; }; struct Ses{ wstring name; float vol; bool mute; void* v; };
+  extern vector<Dev> devs; extern vector<Ses> sess; void load(); void use(const wstring& id); void setSes(size_t i,float v); void muteSes(size_t i);
+}
+namespace power { int mode(); void setMode(int); int brightness(); void setBrightness(int); int minutesLeft(); }
 // ---------- hidden icons ----------
 namespace tray {
   struct Icon{ HWND hwnd=0; UINT id=0,msg=0,version=0; GUID guid={}; bool hasGuid=false,hidden=false; wstring tip; PixP pix; RECT rect={}; };
@@ -130,12 +150,16 @@ namespace tray {
 // ---------- UI ----------
 extern HWND gBar; extern HINSTANCE gInst;
 bool barCreate(); void barApply();   // apply = settings changed
-void barInvalidate();
-void openSettings(int page=0); void settingsInvalidate();
+void barInvalidate(); void barKick();
+void openSettings(int page=0,const string& item=""); void settingsInvalidate();
 struct MenuItem { wstring text; std::function<void()> fn; bool sep=false; };
 void popMenu(vector<MenuItem> items,POINT anchor);
 void popTip(const wstring& t,POINT anchor);
 void popPreview(AppP app,POINT anchor);
+void popPanel(const string& id,POINT anchor); bool popJustClosed(const string& id); bool popFrame(); void popRedraw();
+struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; wstring chars; bool enter=false; std::function<void()> after; bool wantKeys=false; };
+float panelRun(const string& id,float W,In& in); float panelWidth(const string& id); void panelOpened(const string& id); void panelTick(); bool panelLively(const string& id);
+Col popFg(); Col popBg();
 void popTray(POINT anchor); void popTrayChanged();
 void popClose(); bool popOpen(); bool popIsMenu(); bool popContains(POINT); App* popApp();
 void quitApp();

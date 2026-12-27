@@ -1,57 +1,78 @@
-// Menus, tooltips and window previews.
+// Every window that opens from the bar: menus, names, previews, hidden icons and the control panels.
 #include "app.h"
-enum Kind{ NONE,TIP,MENU,PREV,TRAY };
-static vector<int> tv; static DWORD trayClosed=0,closeAt=0; static const float TC=42,TF=26; static const int TCOLS=5;
+enum Kind{ NONE,TIP,MENU,PREV,TRAY,PANEL };
+static HWND w; static Kind kind; static vector<MenuItem> items; static wstring tip; static AppP papp; static vector<HWND> pw; static vector<HTHUMBNAIL> th; static int hot=-1; static bool hotX; static POINT anc; static Canvas cv; static float S=1; static bool armed; static int PW,PH,PX,PY;
+static string pid,closedId; static DWORD closedAt=0,closeAt=0; static In in; static bool dirty=false; static float fade=0; static bool opening=false,closing=false; static double lastT=0;
+static const float CW=214,CHH=156,RH=36,TC=44,TF=28; static const int TCOLS=5; static vector<int> tv;
+static double secs(){ LARGE_INTEGER f,c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart/f.QuadPart; }
 static void trayList(){ tv.clear(); for(size_t i=0;i<tray::icons.size();i++) if(!tray::icons[i].hidden&&tray::icons[i].msg)tv.push_back(i); }
-static HWND w; static Kind kind; static vector<MenuItem> items; static wstring tip; static AppP papp; static vector<HWND> pw; static vector<HTHUMBNAIL> th; static int hot=-1; static bool hotX; static POINT anc; static Canvas cv; static float S=1; static bool armed; static int PW,PH;
-static const float CW=208,CHH=150,RH=34;
-static bool darkUI(){ Col c=cfg.fg; return (((c>>16)&255)*3+((c>>8)&255)*6+(c&255))>1275; }
-static Col bgc(){ Col base=darkUI()?0xFF2B2B2B:0xFFF7F7F7; return cfg.bg>>24>150?mix(0xFF000000|(cfg.bg&0xFFFFFF),darkUI()?0xFFFFFFFF:0xFFFFFFFF,darkUI()?.07f:.45f):base; }
+static float P(){ return std::max(6.f,cfg.panelRadius*.45f); }
+Col popFg(){ return (cfg.panelMatch?cfg.fg:cfg.panelFg)|0xFF000000; }
+Col popBg(){ Col b=cfg.panelMatch?cfg.bg:cfg.panelBg; return ((Col)(cfg.panelOpacity*255/100)<<24)|(b&0xFFFFFF); }
+static float radius(){ return kind==TIP?std::min(10,cfg.panelRadius):cfg.panelRadius; }
 static void paint(){
-  if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S; gfx::clear(bgc()); Col fg=cfg.fg|0xFF000000,hv=alpha(fg,.10f);
+  if(kind==PANEL){ // panels say how tall they need to be; follow them
+    for(int k=0;k<2;k++){ if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S; gfx::clear(0); gfx::fill(RC(0,0,W,H),radius(),popBg()); float h=panelRun(pid,W,in); in.clicked=false; in.chars.clear(); in.enter=false; in.wheel=0; if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),radius(),alpha(popFg(),.14f),1); cv.end(); int nh=(int)ceilf(h*S); if(nh==PH)break; if(!cfg.edge)PY+=PH-nh; PH=nh; }
+    if(in.after){ auto f=in.after; in.after=0; f(); } return; }
+  if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S,p=P(),R=radius(); gfx::clear(0); gfx::fill(RC(0,0,W,H),R,popBg()); Col fg=popFg(),hv=alpha(fg,.10f); float ir=std::max(4.f,R-p);
   if(kind==TIP) gfx::text(tip,RC(0,0,W,H),12,fg,gfx::C);
-  if(kind==MENU){ float y=5; for(size_t i=0;i<items.size();i++){ if(items[i].sep){ gfx::fill(RC(10,y+4,W-20,1),0,alpha(fg,.15f)); y+=9; continue; } if((int)i==hot)gfx::fill(RC(5,y,W-10,RH),5,hv); gfx::text(items[i].text,RC(16,y,W-32,RH),13,fg); y+=RH; } }
-  if(kind==TRAY){ trayList(); if(tv.empty()) gfx::text(L"No hidden icons",RC(0,0,W,H),12.5f,alpha(fg,.7f),gfx::C); RECT wr; GetWindowRect(w,&wr);
-    for(size_t k=0;k<tv.size();k++){ auto&t=tray::icons[tv[k]]; RectF r=RC(6+(k%TCOLS)*TC,6+(k/TCOLS)*TC,TC,TC); t.rect=RECT{(LONG)(wr.left+r.left*S),(LONG)(wr.top+r.top*S),(LONG)(wr.left+r.right*S),(LONG)(wr.top+r.bottom*S)}; if((int)k==hot)gfx::fill(RC(r.left+2,r.top+2,TC-4,TC-4),6,hv); RectF q=RC(r.left+(TC-18)/2,r.top+(TC-18)/2,18,18); if(t.pix)gfx::image(t.pix,q); else gfx::text(t.tip.substr(0,1),q,12,fg,gfx::C,600); }
-    if(!tv.empty()){ gfx::fill(RC(10,H-TF-2,W-20,1),0,alpha(fg,.12f)); if(hot>=0&&hot<(int)tv.size())gfx::text(tray::icons[tv[hot]].tip,RC(12,H-TF,W-24,TF-2),11.5f,alpha(fg,.85f)); } }
-  if(kind==PREV) for(size_t i=0;i<pw.size();i++){ RectF r=RC(6+i*CW,6,CW-4,CHH); if((int)i==hot)gfx::fill(r,7,hv); gfx::text(winTitle(pw[i]),RC(r.left+10,r.top+4,CW-44,24),12,fg);
-    RectF x=RC(r.right-28,r.top+4,24,24); if((int)i==hot){ if(hotX)gfx::fill(x,5,0xFFC42B1C); Col xc=hotX?0xFFFFFFFF:fg; gfx::line(x.left+8,x.top+8,x.right-8,x.bottom-8,xc,1.3f); gfx::line(x.right-8,x.top+8,x.left+8,x.bottom-8,xc,1.3f); }
-    if(!th[i]&&papp->icon) gfx::image(papp->icon,RC(r.left+CW/2-26,r.top+58,48,48)); }
-  gfx::stroke(RC(0,0,W,H),winBuild()>=22000?8:0,alpha(fg,.16f),1); cv.end();
+  if(kind==MENU){ float y=p; for(size_t i=0;i<items.size();i++){ if(items[i].sep){ gfx::fill(RC(p+8,y+4,W-2*p-16,1),0,alpha(fg,.13f)); y+=9; continue; } if((int)i==hot)gfx::fill(RC(p,y,W-2*p,RH),ir,hv); gfx::text(items[i].text,RC(p+12,y,W-2*p-24,RH),13,fg); y+=RH; } }
+  if(kind==TRAY){ trayList(); if(tv.empty()) gfx::text(L"No hidden icons",RC(0,0,W,H),12.5f,alpha(fg,.7f),gfx::C); int n=tv.size();
+    for(int k=0;k<n;k++){ auto&t=tray::icons[tv[k]]; RectF r=RC(p+(k%TCOLS)*TC,p+(k/TCOLS)*TC,TC,TC); t.rect=RECT{(LONG)(PX+r.left*S),(LONG)(PY+r.top*S),(LONG)(PX+r.right*S),(LONG)(PY+r.bottom*S)}; if(k==hot)gfx::fill(RC(r.left+2,r.top+2,TC-4,TC-4),ir,hv); RectF q=RC(r.left+(TC-18)/2,r.top+(TC-18)/2,18,18); if(t.pix)gfx::image(t.pix,q); else gfx::text(t.tip.substr(0,1),q,12,fg,gfx::C,600); }
+    if(n){ gfx::fill(RC(p+6,H-TF-3,W-2*p-12,1),0,alpha(fg,.12f)); gfx::text(hot>=0&&hot<n?tray::icons[tv[hot]].tip:L"Hidden icons",RC(p+8,H-TF-1,W-2*p-16,TF-2),11.5f,alpha(fg,hot>=0?.9f:.5f)); } }
+  if(kind==PREV) for(size_t i=0;i<pw.size();i++){ RectF r=RC(p+i*CW,p,CW-4,CHH); if((int)i==hot)gfx::fill(r,ir,hv); gfx::text(winTitle(pw[i]),RC(r.left+11,r.top+5,CW-48,24),12,fg);
+    RectF x=RC(r.right-30,r.top+5,24,24); if((int)i==hot){ if(hotX)gfx::fill(x,7,0xFFC42B1C); Col xc=hotX?0xFFFFFFFF:fg; gfx::line(x.left+8,x.top+8,x.right-8,x.bottom-8,xc,1.3f); gfx::line(x.right-8,x.top+8,x.left+8,x.bottom-8,xc,1.3f); }
+    if(papp->icon) gfx::image(papp->icon,RC(r.left+CW/2-24,r.top+66,44,44)); }   // sits behind the live preview
+  if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),R,alpha(fg,.14f),1); cv.end();
 }
-static int hit(POINT p,bool& x){ x=false; float px=p.x/S,py=p.y/S; if(kind==MENU){ float y=5; for(size_t i=0;i<items.size();i++){ if(items[i].sep){y+=9;continue;} if(py>=y&&py<y+RH)return i; y+=RH; } } if(kind==TRAY){ int c=(int)floorf((px-6)/TC),r=(int)floorf((py-6)/TC); int i=r*TCOLS+c; return c>=0&&c<TCOLS&&r>=0&&i<(int)tv.size()?i:-1; } if(kind==PREV){ int i=(int)floorf((px-6)/CW); if(px>=6&&i<(int)pw.size()){ x=px>6+i*CW+CW-32&&py<34; return i; } } return -1; }
+static void present(){ POINT s={0,0},d={PX,PY+(LONG)roundf((1-fade)*10*S*(cfg.edge?-1:1))}; SIZE z={cv.w,cv.h}; BLENDFUNCTION b={AC_SRC_OVER,0,(BYTE)roundf(255*fade),AC_SRC_ALPHA}; UpdateLayeredWindow(w,0,&d,&z,cv.dc,&s,0,&b,ULW_ALPHA); }
+void popRedraw(){ dirty=true; barKick(); }
+bool popFrame(){
+  if(!w||(kind==NONE&&!closing))return false; double t=secs(),dt=std::min(.05,t-lastT); lastT=t; bool move=false; float to=closing?0:1; if(fade!=to){ if(!cfg.animate)fade=to; else { fade+=(to?1:-1)*(float)(dt*cfg.animSpeed/100/(to?.13:.09)); fade=std::max(0.f,std::min(1.f,fade)); } move=true; }
+  if(dirty&&!closing){ dirty=false; paint(); if(kind==NONE)return closing; move=true; } if(move)present(); if(closing&&fade<=0){ closing=false; ShowWindow(w,SW_HIDE); } return fade!=to||dirty; }
+static int hit(POINT q,bool& x){ x=false; float p=P(),px=q.x/S-p,py=q.y/S-p;
+  if(kind==MENU){ float y=0; for(size_t i=0;i<items.size();i++){ if(items[i].sep){y+=9;continue;} if(py>=y&&py<y+RH)return i; y+=RH; } }
+  if(kind==TRAY){ int c=(int)floorf(px/TC),r=(int)floorf(py/TC),i=r*TCOLS+c; return c>=0&&c<TCOLS&&r>=0&&i<(int)tv.size()?i:-1; }
+  if(kind==PREV){ int i=(int)floorf(px/CW); if(px>=0&&i<(int)pw.size()){ x=px>i*CW+CW-36&&py<32; return i; } } return -1; }
 static void clearThumbs(){ for(auto t:th) if(t)DwmUnregisterThumbnail(t); th.clear(); }
-void popClose(){ if(kind==NONE)return; KillTimer(w,1); clearThumbs(); if(kind==TRAY)trayClosed=GetTickCount()|1; closeAt=0; kind=NONE; ShowWindow(w,SW_HIDE); items.clear(); papp=0; pw.clear(); hot=-1; barInvalidate(); }
-bool popOpen(){ return kind!=NONE; } bool popIsMenu(){ return kind==MENU||kind==TRAY; } App* popApp(){ return kind==PREV?papp.get():0; }
-bool popContains(POINT p){ RECT r; if(kind==NONE||!GetWindowRect(w,&r))return false; return PtInRect(&r,p); }
+void popClose(){ if(kind==NONE)return; KillTimer(w,1); clearThumbs(); closedId=kind==TRAY?"tray":kind==PANEL?pid:""; closedAt=GetTickCount(); closeAt=0; kind=NONE; closing=true; items.clear(); papp=0; pw.clear(); hot=-1; pid=""; if(GetCapture()==w)ReleaseCapture(); barKick(); barInvalidate(); }
+bool popJustClosed(const string& id){ if(closedId==id&&GetTickCount()-closedAt<350){ closedId=""; return true; } return false; }
+bool popOpen(){ return kind!=NONE; } bool popIsMenu(){ return kind==MENU||kind==TRAY||kind==PANEL; } App* popApp(){ return kind==PREV?papp.get():0; }
+bool popContains(POINT p){ return kind!=NONE&&p.x>=PX&&p.y>=PY&&p.x<PX+PW&&p.y<PY+PH; }
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM a,LPARAM l){
+  auto xy=[&]{ in.mx=GET_X_LPARAM(l)/S; in.my=GET_Y_LPARAM(l)/S; };
   switch(m){
-  case WM_MOUSEACTIVATE:return MA_NOACTIVATE; case WM_ERASEBKGND:return 1;
-  case WM_PAINT:{ PAINTSTRUCT ps; HDC d=BeginPaint(h,&ps); if(kind){ paint(); BitBlt(d,0,0,cv.w,cv.h,cv.dc,0,0,SRCCOPY);} EndPaint(h,&ps); return 0; }
-  case WM_MOUSEMOVE:{ bool x; int i=hit({GET_X_LPARAM(l),GET_Y_LPARAM(l)},x); if(i!=hot||x!=hotX){ hot=i;hotX=x; InvalidateRect(h,0,0);} TRACKMOUSEEVENT t={sizeof t,TME_LEAVE,h,0}; TrackMouseEvent(&t); return 0; }
-  case WM_MOUSELEAVE: hot=-1; InvalidateRect(h,0,0); return 0;
-  case WM_LBUTTONDBLCLK: case WM_RBUTTONUP: if(kind!=TRAY)return 0; [[fallthrough]];
-  case WM_LBUTTONUP: case WM_MBUTTONUP:{ bool x; int i=hit({GET_X_LPARAM(l),GET_Y_LPARAM(l)},x); if(i<0)return 0;
-      if(kind==TRAY){ auto ic=tray::icons[tv[i]]; POINT p; GetCursorPos(&p); if(m==WM_LBUTTONUP)closeAt=(GetTickCount()+GetDoubleClickTime())|1; else popClose(); tray::mouse(ic,m,p); return 0; } if(kind==MENU){ auto f=items[i].fn; popClose(); if(f)f(); } else if(kind==PREV){ HWND t=pw[i]; popClose(); if(x||m==WM_MBUTTONUP) PostMessageW(t,WM_SYSCOMMAND,SC_CLOSE,0); else activateWin(t); } return 0; }
-  case WM_TIMER:{ if(closeAt&&(int)(GetTickCount()-closeAt)>=0){ popClose(); return 0; } POINT p; GetCursorPos(&p); bool dn=(GetAsyncKeyState(VK_LBUTTON)|GetAsyncKeyState(VK_RBUTTON))&0x8000; if(!dn)armed=true; if((armed&&dn&&!popContains(p))||(GetAsyncKeyState(VK_ESCAPE)&0x8000)) popClose();
-      else if(kind==PREV) for(HWND x:pw) if(!IsWindow(x)){ popClose(); break; } return 0; }
+  case WM_MOUSEACTIVATE:return in.wantKeys&&kind==PANEL?MA_ACTIVATE:MA_NOACTIVATE; case WM_ERASEBKGND:return 1;
+  case WM_MOUSEMOVE:{ TRACKMOUSEEVENT t={sizeof t,TME_LEAVE,h,0}; TrackMouseEvent(&t); if(kind==PANEL){ xy(); popRedraw(); return 0; } bool x; int i=hit({GET_X_LPARAM(l),GET_Y_LPARAM(l)},x); if(i!=hot||x!=hotX){ hot=i;hotX=x; popRedraw(); } return 0; }
+  case WM_MOUSELEAVE: if(!in.down){ in.mx=in.my=-1; hot=-1; popRedraw(); } return 0;
+  case WM_LBUTTONDOWN: if(kind==PANEL){ xy(); in.down=in.clicked=true; SetCapture(h); popRedraw(); barKick(); } return 0;
+  case WM_MOUSEWHEEL: if(kind==PANEL){ in.wheel+=GET_WHEEL_DELTA_WPARAM(a); popRedraw(); } return 0;
+  case WM_CHAR: if(kind==PANEL&&in.wantKeys){ if(a==22){ if(OpenClipboard(h)){ HANDLE d=GetClipboardData(CF_UNICODETEXT); if(d){ auto t=(const wchar_t*)GlobalLock(d); if(t){ in.chars+=t; GlobalUnlock(d);} } CloseClipboard(); } } else if(a==13)in.enter=true; else in.chars+=(wchar_t)a; popRedraw(); } return 0;
+  case WM_LBUTTONDBLCLK: if(kind==PANEL){ xy(); in.down=in.clicked=true; SetCapture(h); popRedraw(); return 0; } [[fallthrough]];
+  case WM_RBUTTONUP: if(kind!=TRAY)return 0; [[fallthrough]];
+  case WM_LBUTTONUP: case WM_MBUTTONUP:{ if(kind==PANEL){ in.down=false; if(GetCapture()==h)ReleaseCapture(); popRedraw(); return 0; } bool x; int i=hit({GET_X_LPARAM(l),GET_Y_LPARAM(l)},x); if(i<0)return 0;
+      if(kind==TRAY){ auto ic=tray::icons[tv[i]]; POINT p; GetCursorPos(&p); if(m==WM_LBUTTONUP)closeAt=(GetTickCount()+GetDoubleClickTime())|1; else popClose(); tray::mouse(ic,m,p); return 0; }
+      if(kind==MENU){ auto f=items[i].fn; popClose(); if(f)f(); } else if(kind==PREV){ HWND t=pw[i]; popClose(); if(x||m==WM_MBUTTONUP) PostMessageW(t,WM_SYSCOMMAND,SC_CLOSE,0); else activateWin(t); } return 0; }
+  case WM_CAPTURECHANGED: in.down=false; return 0;
+  case WM_TIMER:{ if(closeAt&&(int)(GetTickCount()-closeAt)>=0){ popClose(); return 0; } POINT p; GetCursorPos(&p); bool dn=(GetAsyncKeyState(VK_LBUTTON)|GetAsyncKeyState(VK_RBUTTON))&0x8000; if(!dn)armed=true; if((armed&&dn&&!in.down&&!popContains(p))||(GetAsyncKeyState(VK_ESCAPE)&0x8000)) popClose();
+      else if(kind==PREV){ for(HWND x:pw) if(!IsWindow(x)){ popClose(); break; } } else if(kind==PANEL){ static DWORD last; DWORD n=GetTickCount(); if(n-last>(panelLively(pid)?30u:500u)){ last=n; popRedraw(); } } return 0; }
   }
   return DefWindowProcW(h,m,a,l);
 }
 static void show(float W,float H,POINT a){
-  if(!w){ WNDCLASSW c={}; c.style=CS_DROPSHADOW|CS_DBLCLKS; c.lpfnWndProc=proc; c.hInstance=gInst; c.hCursor=LoadCursor(0,IDC_ARROW); c.lpszClassName=L"BarsmithPopup"; RegisterClassW(&c); w=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"BarsmithPopup",L"",WS_POPUP,0,0,10,10,0,0,gInst,0); int r=2; DwmSetWindowAttribute(w,(DWMWINDOWATTRIBUTE)33,&r,sizeof r); }
-  PW=(int)ceilf(W*S);PH=(int)ceilf(H*S); anc=a; MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); RECT m=mi.rcMonitor; int x=std::max((int)m.left+6,std::min((int)m.right-PW-6,(int)a.x-PW/2)); int gap=(int)(8*S); int y=cfg.edge?a.y+gap:a.y-PH-gap; armed=false; hot=-1;
-  SetWindowPos(w,HWND_TOPMOST,x,y,PW,PH,SWP_NOACTIVATE|SWP_SHOWWINDOW); InvalidateRect(w,0,0); UpdateWindow(w); SetTimer(w,1,30,0);
+  if(!w){ WNDCLASSW c={}; c.style=CS_DBLCLKS; c.lpfnWndProc=proc; c.hInstance=gInst; c.hCursor=LoadCursor(0,IDC_ARROW); c.lpszClassName=L"BarsmithPopup"; RegisterClassW(&c); w=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"BarsmithPopup",L"",WS_POPUP,0,0,10,10,0,0,gInst,0); }
+  PW=(int)ceilf(W*S);PH=(int)ceilf(H*S); anc=a; MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); RECT m=mi.rcMonitor; int side=(int)(std::max(8,cfg.marginX)*S); PX=std::max((int)m.left+side,std::min((int)m.right-PW-side,(int)a.x-PW/2)); int gap=(int)(8*S); PY=cfg.edge?a.y+gap:a.y-PH-gap; armed=false; hot=-1; closing=false; closeAt=0; fade=cfg.animate?.0f:1; lastT=secs();
+  paint(); present(); SetWindowPos(w,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW); SetTimer(w,1,30,0); dirty=false; barKick();
 }
-static void pre(){ S=GetDpiForWindow(gBar)/96.f; clearThumbs(); pw.clear(); papp=0; }
-void popMenu(vector<MenuItem> v,POINT a){ pre(); kind=MENU; items=v; float W=170,H=10; for(auto&i:items){ H+=i.sep?9:RH; W=std::max(W,std::min(360.f,gfx::measure(i.text,13)+36)); } show(W,H,a); }
-void popTip(const wstring& t,POINT a){ pre(); kind=TIP; tip=t; show(gfx::measure(t,12)+20,28,a); }
+static void pre(){ S=GetDpiForWindow(gBar)/96.f; clearThumbs(); pw.clear(); papp=0; pid=""; in=In(); }
+void popMenu(vector<MenuItem> v,POINT a){ pre(); kind=MENU; items=v; float p=P(),W=180,H=2*p; for(auto&i:items){ H+=i.sep?9:RH; W=std::max(W,std::min(380.f,gfx::measure(i.text,13)+26+2*p)); } show(W,H,a); }
+void popTip(const wstring& t,POINT a){ pre(); kind=TIP; tip=t; show(std::min(420.f,gfx::measure(t,12)+24),30,a); }
+void popPanel(const string& id,POINT a){ if(popJustClosed(id))return; pre(); kind=PANEL; pid=id; panelOpened(id); show(panelWidth(id),200,a); }
 void popPreview(AppP app,POINT a){
-  pre(); kind=PREV; papp=app; pw=app->wins; MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); size_t mx=std::max(1,(int)((mi.rcMonitor.right-mi.rcMonitor.left)/S/CW)-1); if(pw.size()>mx)pw.resize(mx); th.assign(pw.size(),0);
-  show(pw.size()*CW+8,CHH+12,a);
+  pre(); kind=PREV; papp=app; pw=app->wins; float p=P(); MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); size_t mx=std::max(1,(int)((mi.rcMonitor.right-mi.rcMonitor.left)/S/CW)-1); if(pw.size()>mx)pw.resize(mx);
+  show(pw.size()*CW-4+2*p,CHH+2*p,a); th.assign(pw.size(),0);
   for(size_t i=0;i<pw.size();i++){ HTHUMBNAIL t=0; if(FAILED(DwmRegisterThumbnail(w,pw[i],&t))||!t)continue; SIZE s={}; DwmQueryThumbnailSourceSize(t,&s); if(s.cx<1||s.cy<1){ DwmUnregisterThumbnail(t); continue; } th[i]=t;
-    float bw=CW-20,bh=CHH-42,k=std::min(bw/s.cx,bh/s.cy),tw=s.cx*k,tt=s.cy*k,x=6+i*CW+8+(bw-tw)/2,y=6+34+(bh-tt)/2; DWM_THUMBNAIL_PROPERTIES p={}; p.dwFlags=DWM_TNP_RECTDESTINATION|DWM_TNP_VISIBLE|DWM_TNP_OPACITY; p.fVisible=TRUE;p.opacity=255; p.rcDestination=RECT{(LONG)(x*S),(LONG)(y*S),(LONG)((x+tw)*S),(LONG)((y+tt)*S)}; DwmUpdateThumbnailProperties(t,&p); }
-  InvalidateRect(w,0,0);
+    float bw=CW-22,bh=CHH-44,k=std::min(bw/s.cx,bh/s.cy),tw=s.cx*k,tt=s.cy*k,x=p+i*CW+9+(bw-tw)/2,y=p+34+(bh-tt)/2; DWM_THUMBNAIL_PROPERTIES q={}; q.dwFlags=DWM_TNP_RECTDESTINATION|DWM_TNP_VISIBLE|DWM_TNP_OPACITY; q.fVisible=TRUE;q.opacity=255; q.rcDestination=RECT{(LONG)(x*S),(LONG)(y*S),(LONG)((x+tw)*S),(LONG)((y+tt)*S)}; DwmUpdateThumbnailProperties(t,&q); }
 }
-void popTray(POINT a){ if(trayClosed&&GetTickCount()-trayClosed<350){ trayClosed=0; return; } tray::prune(); pre(); trayList(); kind=TRAY; int n=tv.size(),c=std::max(1,std::min(n,TCOLS)),r=(n+TCOLS-1)/TCOLS; if(!n)show(160,44,a); else show(std::max(c*TC,TC*4)+12,r*TC+12+TF,a); }
-void popTrayChanged(){ if(kind!=TRAY)return; size_t n=tv.size(); trayList(); if(tv.size()!=n){ POINT a=anc; popClose(); trayClosed=0; popTray(a); } else InvalidateRect(w,0,0); }
+void popTray(POINT a){ if(popJustClosed("tray"))return; tray::prune(); pre(); trayList(); kind=TRAY; float p=P(); int n=tv.size(),c=std::max(1,std::min(n,TCOLS)),r=(n+TCOLS-1)/TCOLS; if(!n)show(170,46,a); else show(std::max(c*TC,TC*4)+2*p,r*TC+2*p+TF-2,a); }
+void popTrayChanged(){ if(kind!=TRAY)return; size_t n=tv.size(); trayList(); if(tv.size()!=n){ POINT a=anc; popClose(); closedId=""; popTray(a); fade=1; } else popRedraw(); }

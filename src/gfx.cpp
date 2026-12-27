@@ -32,6 +32,7 @@ void Canvas::end(){
   if(FAILED(hr)){ rt->Release(); rt=0; }
 }
 void gfx::offset(float dx,float dy){ offX=dx;offY=dy; D2D1_MATRIX_3X2_F m={}; m._11=m._22=curS; m._31=dx*curS; m._32=dy*curS; rt->SetTransform(&m); }
+void gfx::zoom(float cx,float cy,float k){ D2D1_MATRIX_3X2_F m={}; m._11=m._22=curS*k; m._31=(offX+cx*(1-k))*curS; m._32=(offY+cy*(1-k))*curS; rt->SetTransform(&m); }
 struct Brush{ ID2D1SolidColorBrush* b=0; Brush(Col c){ D2D1_COLOR_F f=cf(c); rt->CreateSolidColorBrush(&f,0,&b);} ~Brush(){ if(b)b->Release(); } operator ID2D1Brush*(){return b;} };
 void gfx::clear(Col c){ D2D1_COLOR_F f=cf(c); rt->Clear(&f); }
 static float radFit(RectF r,float a){ return std::max(0.f,std::min(a,std::min(r.right-r.left,r.bottom-r.top)/2)); }

@@ -38,7 +38,12 @@ static IAudioEndpointVolume* ep; static DWORD epAt;
 static IAudioEndpointVolume* vol(){
   DWORD n=GetTickCount(); if(ep&&n-epAt<3000)return ep; if(!ep&&epAt&&n-epAt<3000)return 0; epAt=n|1; if(ep){ep->Release();ep=0;}
   static IMMDeviceEnumerator* e; if(!e)CoCreateInstance(__uuidof(MMDeviceEnumerator),0,CLSCTX_ALL,__uuidof(IMMDeviceEnumerator),(void**)&e); IMMDevice* d=0; if(e&&SUCCEEDED(e->GetDefaultAudioEndpoint(eRender,eMultimedia,&d))&&d){ d->Activate(__uuidof(IAudioEndpointVolume),CLSCTX_ALL,0,(void**)&ep); d->Release(); } return ep; }
-bool pollFast(){ Status o=st; auto v=vol(); st.audio=v!=0; if(v){ float f=0; BOOL m=0; v->GetMasterVolumeLevelScalar(&f); v->GetMute(&m); st.vol=f; st.muted=m; } return fabsf(o.vol-st.vol)>.004f||o.muted!=st.muted||o.audio!=st.audio; }
+void audioReset(){ if(ep){ep->Release();ep=0;} epAt=0; }
+bool pollFast(){
+#ifdef BARSMITH_DEMO
+  st.audio=true; return false;
+#endif
+  Status o=st; auto v=vol(); st.audio=v!=0; if(v){ float f=0; BOOL m=0; v->GetMasterVolumeLevelScalar(&f); v->GetMute(&m); st.vol=f; st.muted=m; } return fabsf(o.vol-st.vol)>.004f||o.muted!=st.muted||o.audio!=st.audio; }
 void setVolume(float f){ auto v=vol(); if(v){ f=std::max(0.f,std::min(1.f,f)); v->SetMasterVolumeLevelScalar(f,0); if(f>0)v->SetMute(0,0); } pollFast(); }
 void toggleMute(){ auto v=vol(); if(v)v->SetMute(!st.muted,0); pollFast(); }
 bool pollSlow(){
@@ -47,7 +52,7 @@ bool pollSlow(){
   DWORD idx=0; st.net=GetBestInterface(0x08080808,&idx)==NO_ERROR;
   st.wifi=-1; st.ssid.clear(); static HANDLE wl; DWORD ver; if(!wl&&WlanOpenHandle(2,0,&ver,&wl))wl=0;
   WLAN_INTERFACE_INFO_LIST* il=0; if(wl){ DWORD r=WlanEnumInterfaces(wl,0,&il); if(r){ WlanCloseHandle(wl,0); wl=0; } }
-  if(il){ for(DWORD i=0;i<il->dwNumberOfItems;i++) if(il->InterfaceInfo[i].isState==wlan_interface_state_connected){ WLAN_CONNECTION_ATTRIBUTES* a=0; DWORD sz=0; if(!WlanQueryInterface(wl,&il->InterfaceInfo[i].InterfaceGuid,wlan_intf_opcode_current_connection,0,&sz,(void**)&a,0)&&a){ st.wifi=a->wlanAssociationAttributes.wlanSignalQuality; auto&s=a->wlanAssociationAttributes.dot11Ssid; st.ssid=widen(string((char*)s.ucSSID,s.uSSIDLength)); WlanFreeMemory(a);} } WlanFreeMemory(il); }
+  if(il){ for(DWORD i=0;i<il->dwNumberOfItems;i++) if(il->InterfaceInfo[i].isState==wlan_interface_state_connected){ WLAN_CONNECTION_ATTRIBUTES* a=0; st.wifi=75; DWORD sz=0; if(!WlanQueryInterface(wl,&il->InterfaceInfo[i].InterfaceGuid,wlan_intf_opcode_current_connection,0,&sz,(void**)&a,0)&&a){ st.wifi=a->wlanAssociationAttributes.wlanSignalQuality; auto&s=a->wlanAssociationAttributes.dot11Ssid; st.ssid=widen(string((char*)s.ucSSID,s.uSSIDLength)); WlanFreeMemory(a);} } WlanFreeMemory(il); }
   static ULONGLONG li,lt; FILETIME a,b,c; GetSystemTimes(&a,&b,&c); auto u=[](FILETIME f){return ((ULONGLONG)f.dwHighDateTime<<32)|f.dwLowDateTime;}; ULONGLONG id=u(a),tot=u(b)+u(c); if(lt&&tot>lt) st.cpu=std::max(0,std::min(100,(int)(100-(id-li)*100/(tot-lt)))); li=id;lt=tot;
   MEMORYSTATUSEX m={sizeof m}; GlobalMemoryStatusEx(&m); st.ram=m.dwMemoryLoad;
 #ifdef BARSMITH_DEMO
