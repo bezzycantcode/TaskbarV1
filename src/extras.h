@@ -10,3 +10,4 @@ namespace spotify {
   struct Row{ string uri,id,art,context; wstring title,sub; int ms=0; bool list=false; };
   struct State{ bool on=false,signing=false,loading=false; wstring msg,head; string context; vector<Row> rows; };
   void start(); State get(); void connect(); void disconnect(); void search(const wstring&); void open(int tab); void openList(const Row&); void play(const Row&,const vector<Row>& all); void queue(const Row&); PixP cover(const string& url); const wchar_t* redirect(); }
+namespace jot { struct Item{ unsigned id=0; wstring text; bool done=false; }; extern vector<Item> notes,todos; void start(); void save(); int open(); unsigned add(vector<Item>&,const wstring&); void drop(vector<Item>&,unsigned id); }

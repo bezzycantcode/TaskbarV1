@@ -69,7 +69,7 @@ static void show(float W,float H,POINT a){
   { LONG_PTR ex=GetWindowLongPtrW(w,GWL_EXSTYLE),q=kind==PANEL&&panelKeys(pid)?ex&~(LONG_PTR)WS_EX_NOACTIVATE:ex|WS_EX_NOACTIVATE; if(q!=ex)SetWindowLongPtrW(w,GWL_EXSTYLE,q); }
   paint(); present(); SetWindowPos(w,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW); SetTimer(w,1,30,0); dirty=false; barKick();
 }
-static void pre(){ gKeysTo=0; focusTries=0; S=GetDpiForWindow(gBar)/96.f; clearThumbs(); pw.clear(); papp=0; pid=""; in=In(); }
+static void pre(){ gKeysTo=0; focusTries=0; S=GetDpiForWindow(gUi&&IsWindow(gUi)?gUi:gBar)/96.f; clearThumbs(); pw.clear(); papp=0; pid=""; in=In(); }
 void popMenu(vector<MenuItem> v,POINT a){ pre(); kind=MENU; items=v; float p=P(),W=180,H=2*p; for(auto&i:items){ H+=i.sep?9:RH; W=std::max(W,std::min(380.f,gfx::measure(i.text,13)+26+2*p)); } show(W,H,a); }
 void popTip(const wstring& t,POINT a){ pre(); kind=TIP; tip=t; show(std::min(420.f,gfx::measure(t,12)+24),30,a); }
 void popPanel(const string& id,POINT a){ if(popJustClosed(id))return; pre(); kind=PANEL; pid=id; panelOpened(id); { MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); in.maxH=(mi.rcMonitor.bottom-mi.rcMonitor.top)/S-cfg.height-cfg.marginY-30; } show(panelWidth(id),200,a); if(panelKeys(id))popFocus(); }

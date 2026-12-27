@@ -29,7 +29,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.3.4"
+#define APP_VER  L"0.4.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -48,7 +48,7 @@ struct Config {
   int startIcon; wstring startImage;
   int batteryText, volumeText, volumeStep;
   int reserve, autohide, hideFullscreen, animate;
-  wstring repo; int autoUpdate;
+  wstring repo; int autoUpdate,allScreens,level;
   int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
   int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit,weekNums; wstring town,lat,lon,claudeStart,spotifyId;
@@ -95,6 +95,7 @@ namespace gfx {
   void image(const PixP& p,RectF r,float op=1); void imageRound(const PixP& p,RectF r,float rad);
   enum { L=0,C=1,R=2 };
   void text(const wstring& t,RectF r,float size,Col c,int align=L,int weight=400,const wstring& font=L"",bool wrap=false);
+  float height(const wstring& t,float size,float width,int weight=400);
   float measure(const wstring& t,float size,int weight=400,const wstring& font=L"");
   void clip(RectF r); void unclip();
   void offset(float dx,float dy); void zoom(float cx,float cy,float k);
@@ -151,7 +152,7 @@ namespace tray {
 }
 namespace startmenu { void check(); bool blocked(); void start(); }
 // ---------- UI ----------
-extern HWND gBar; extern HINSTANCE gInst;
+extern HWND gBar,gUi; extern HINSTANCE gInst;
 bool barCreate(); void barApply();   // apply = settings changed
 void barInvalidate(); void barKick();
 void openSettings(int page=0,const string& item=""); void settingsInvalidate();
@@ -170,4 +171,4 @@ void popClose(); bool popOpen(); bool popIsMenu(); bool popContains(POINT); App*
 void quitApp();
 bool barIdle(); bool settingsOpen();
 #define UPDATE_REPO L"https://github.com/bezzycantcode/TaskbarV1"
-namespace update { void run(bool automatic=false); bool busy(); wstring status(); void setStatus(const wstring&); }
+namespace update { struct Old{ wstring ver,date; }; void run(bool automatic=false); void loadOld(); vector<Old> old(); void goBack(const wstring& ver); void install(const wstring& ver); void arrived();  bool busy(); wstring status(); void setStatus(const wstring&); }

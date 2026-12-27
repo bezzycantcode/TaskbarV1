@@ -9,7 +9,7 @@ void check(){ static HWND last; HWND f=GetForegroundWindow(); if(f==last)return;
 static bool typed(const KBDLLHOOKSTRUCT* k,bool up){
   static bool took[256]; BYTE v=(BYTE)k->vkCode; if(up){ bool t=took[v]; took[v]=false; return t; } HWND to=gKeysTo; if(!to)return false; auto dn=[](int q){ return (GetAsyncKeyState(q)&0x8000)!=0; }; bool ctrl=dn(VK_CONTROL),alt=dn(VK_MENU); if(dn(VK_LWIN)||dn(VK_RWIN))return false;
   auto give=[&](UINT m,WPARAM w){ PostMessageW(to,m,w,0); took[v]=true; return true; }; if(alt&&!ctrl)return false; if(ctrl&&!alt){ if(v=='V')return give(WM_CHAR,22); if(v==VK_BACK)return give(WM_CHAR,127); return false; }
-  if(v==VK_BACK)return give(WM_CHAR,8); if(v==VK_RETURN){ PostMessageW(to,WM_KEYDOWN,v,0); return give(WM_CHAR,13); } if(v==VK_ESCAPE||v==VK_UP||v==VK_DOWN)return give(WM_KEYDOWN,v);
+  if(v==VK_BACK)return give(WM_CHAR,8); if(v==VK_RETURN){ if(dn(VK_SHIFT))return give(WM_CHAR,10); PostMessageW(to,WM_KEYDOWN,v,0); return give(WM_CHAR,13); } if(v==VK_ESCAPE||v==VK_UP||v==VK_DOWN)return give(WM_KEYDOWN,v);
   BYTE st[256]={}; if(dn(VK_SHIFT))st[VK_SHIFT]=0x80; GetKeyState(0); if(GetKeyState(VK_CAPITAL)&1)st[VK_CAPITAL]=1; if(GetKeyState(VK_NUMLOCK)&1)st[VK_NUMLOCK]=1; if(ctrl&&alt)st[VK_CONTROL]=st[VK_MENU]=0x80; wchar_t b[8]={}; int n=ToUnicodeEx(v,k->scanCode,st,b,8,4,GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(),0))); if(n<1||b[0]<32)return false; for(int i=0;i<n;i++)give(WM_CHAR,b[i]); return true; }
 static LRESULT CALLBACK key(int c,WPARAM m,LPARAM l){
   if(c==HC_ACTION&&!(((KBDLLHOOKSTRUCT*)l)->flags&LLKHF_INJECTED)&&typed((KBDLLHOOKSTRUCT*)l,m==WM_KEYUP||m==WM_SYSKEYUP))return 1;

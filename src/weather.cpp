@@ -28,7 +28,7 @@ void refresh(){
   if(cfg.lat.empty()||busy.exchange(true))return; at=GetTickCount()|1; wstring la=cfg.lat,lo=cfg.lon; bool f=cfg.fahrenheit; std::thread([la,lo,f]{ string j; State s; bool ok=http::get(L"api.open-meteo.com",L"/v1/forecast?latitude="+la+L"&longitude="+lo+L"&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=6&timezone=auto"+(f?L"&temperature_unit=fahrenheit":L""),j)&&parse(j,s); { std::lock_guard<std::mutex> l(mx); if(ok)st=s; st.failed=!ok; } busy=false; popRedraw(); barInvalidate(); }).detach(); }
 void tick(){ DWORD n=GetTickCount(); if(!at||n-at>(get().failed?120000u:1200000u))refresh(); }
 static wstring low(wstring s){ if(!s.empty())CharLowerBuffW(&s[0],(DWORD)s.size()); return s; }
-// "kzn" should find KwaZulu-Natal: a plain match, or the same first letter with the rest in order.
+// "nsw" should find New South Wales: a plain match, or the same first letter with the rest in order.
 static bool hint(const wstring& h,const wstring& place){ wstring p=low(place); if(p.find(h)!=wstring::npos)return true; if(h.size()>4||p.empty()||p[0]!=h[0])return false; size_t i=0; for(wchar_t c:p)if(i<h.size()&&c==h[i])i++; return i==h.size(); }
 static vector<Place> choices(const string& j,const wstring& hints,const string& home){
   struct S{ Place p; int score; }; vector<S> v; vector<wstring> hs; { wstring w; for(wchar_t c:low(hints)+L" "){ if(iswalnum(c))w+=c; else if(!w.empty()){ hs.push_back(w); w.clear(); } } }

@@ -5,6 +5,7 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 - **Install:** run `Barsmith-Setup.exe`.
 - **Edit:** right-click an empty part of the bar and choose *Barsmith settings*.
 - **Updates:** Barsmith checks this project every 10 minutes and updates itself. You can turn that off in settings > System.
+- **Going back:** settings > System > *Go back to an earlier version*. Every installer is kept in the `versions` folder.
 - **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
 - **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
 
@@ -33,5 +34,6 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/weather.cpp` | Weather from Open-Meteo |
 | `src/shelf.cpp` | Recent copies and screenshots (memory only) |
 | `src/devices.cpp`, `src/brightness.cpp` | Device batteries, screen brightness |
-| `src/update.cpp` | The Update button |
+| `src/update.cpp` | The Update button and going back to earlier versions |
+| `src/jot.cpp` | Quick notes and to-dos |
 | `src/gfx.cpp` | Drawing helpers |

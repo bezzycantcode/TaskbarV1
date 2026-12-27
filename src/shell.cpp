@@ -8,7 +8,7 @@ namespace shell {
 Status st; static bool taken=false;
 static wstring stateFile(){ return dataDir()+L"\\taskbar-hidden"; }
 static bool cls(HWND h,const wchar_t* c){ wchar_t b[96]; return h&&GetClassNameW(h,b,96)&&!wcscmp(b,c); }
-bool isTaskbar(HWND h){ return cls(h,L"Shell_TrayWnd"); }
+bool isTaskbar(HWND h){ return cls(h,L"Shell_TrayWnd")||cls(h,L"Shell_SecondaryTrayWnd"); }
 static void trayAlpha(HWND,bool);
 static HWND tray(){ HWND h=0; while((h=FindWindowExW(0,h,L"Shell_TrayWnd",0))) if(!GetPropW(h,L"BarsmithTray"))return h; return 0; }   // the Windows one, never ours
 HWND realTaskbar(){ return tray(); }
@@ -21,10 +21,13 @@ void takeOver(){
   taken=true; if(!(getState()&ABS_AUTOHIDE)) setState(ABS_AUTOHIDE); keepHidden();
 }
 static void raise(HWND bar);
-void keepHidden(){ if(!taken)return; HWND t=tray(); if(!t)return; trayAlpha(t,false); if(!IsWindowVisible(t))return; if(gBar&&IsWindowVisible(gBar))raise(gBar); SetWindowPos(t,0,0,0,0,0,SWP_HIDEWINDOW|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS); }
+// Extra screens have a Windows taskbar of their own; it is hidden only while Barsmith shows a bar there too.
+template<class F> static void others(F f){ HWND h=0; while((h=FindWindowExW(0,h,L"Shell_SecondaryTrayWnd",0)))f(h); }
+static void hide(HWND t){ trayAlpha(t,false); if(!IsWindowVisible(t))return; if(gBar&&IsWindowVisible(gBar)&&tray()==t)raise(gBar); SetWindowPos(t,0,0,0,0,0,SWP_HIDEWINDOW|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS); }
+void keepHidden(){ if(!taken)return; static bool hid=false; if(HWND t=tray())hide(t); if(cfg.allScreens){ others(hide); hid=true; } else if(hid){ hid=false; others([](HWND h){ trayAlpha(h,true); ShowWindowAsync(h,SW_SHOWNA); }); } }
 void restore(){
   taken=false; char c='2'; bool had=false; HANDLE h=CreateFileW(stateFile().c_str(),GENERIC_READ,0,0,OPEN_EXISTING,0,0); if(h!=INVALID_HANDLE_VALUE){ DWORD n; ReadFile(h,&c,1,&n,0); CloseHandle(h); had=true; }
-  HWND t=tray(); if(!t)return; if(had) setState((c-'0')&3); trayAlpha(t,true); ShowWindow(t,SW_SHOWNA); DeleteFileW(stateFile().c_str());
+  HWND t=tray(); if(!t)return; if(had) setState((c-'0')&3); trayAlpha(t,true); ShowWindow(t,SW_SHOWNA); others([](HWND h){ trayAlpha(h,true); ShowWindow(h,SW_SHOWNA); }); DeleteFileW(stateFile().c_str());
 }
 void combo(std::initializer_list<int> k){ vector<INPUT> v; for(int x:k){ INPUT i={}; i.type=INPUT_KEYBOARD; i.ki.wVk=x; if(x==VK_LWIN||(x>=VK_MEDIA_NEXT_TRACK&&x<=VK_MEDIA_PLAY_PAUSE)) i.ki.dwFlags=KEYEVENTF_EXTENDEDKEY; v.push_back(i);} for(int i=(int)k.size()-1;i>=0;i--){ INPUT u=v[i]; u.ki.dwFlags|=KEYEVENTF_KEYUP; v.push_back(u);} SendInput(v.size(),v.data(),sizeof(INPUT)); }
 // Fully see-through and click-through, so even when Windows insists on showing its taskbar nothing appears.

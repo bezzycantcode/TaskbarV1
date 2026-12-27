@@ -74,6 +74,7 @@ void gfx::text(const wstring& s,RectF r,float size,Col c,int al,int weight,const
   t->SetParagraphAlignment(wrap?DWRITE_PARAGRAPH_ALIGNMENT_NEAR:DWRITE_PARAGRAPH_ALIGNMENT_CENTER); t->SetWordWrapping(wrap?DWRITE_WORD_WRAPPING_WRAP:DWRITE_WORD_WRAPPING_NO_WRAP);
   Brush b(c); rt->DrawText(s.c_str(),s.size(),t,&r,b,D2D1_DRAW_TEXT_OPTIONS_CLIP,DWRITE_MEASURING_MODE_NATURAL);
 }
+float gfx::height(const wstring& s,float size,float width,int weight){ IDWriteTextFormat* t=fmt(L"",size,weight); if(!t||s.empty())return size*1.4f; t->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP); IDWriteTextLayout* l=0; dw->CreateTextLayout(s.c_str(),s.size(),t,width,20000,&l); if(!l)return size*1.4f; DWRITE_TEXT_METRICS m={}; l->GetMetrics(&m); l->Release(); return ceilf(m.height)+1; }
 float gfx::measure(const wstring& s,float size,int weight,const wstring& f){ IDWriteTextFormat* t=fmt(f,size,weight); if(!t)return 0; t->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); IDWriteTextLayout* l=0; dw->CreateTextLayout(s.c_str(),s.size(),t,4000,200,&l); if(!l)return 0; DWRITE_TEXT_METRICS m={}; l->GetMetrics(&m); l->Release(); return ceilf(m.widthIncludingTrailingWhitespace)+1; }
 void gfx::clip(RectF r){ rt->PushAxisAlignedClip(&r,D2D1_ANTIALIAS_MODE_ALIASED); } void gfx::unclip(){ rt->PopAxisAlignedClip(); }
 static void fixAlpha(Pix& p){ bool any=false,straight=false; for(unsigned c:p.px){ unsigned a=c>>24; if(a)any=true; if(((c>>16)&255)>a||((c>>8)&255)>a||(c&255)>a)straight=true; }
