@@ -131,8 +131,8 @@ static bool draw(){
 }
 // Sliding only shows more or less of the finished picture, so it costs almost nothing per frame.
 static bool present(){
-  bool hide=cfg.autohide&&!inside&&!popOpen()&&!dragging&&!settingsOpen()&&(int)(GetTickCount()-leftAt)>cfg.hideDelay; float to=hide?1:0; double t=now();
-  if(!cfg.autohide){ slide=slideTo=slideFrom=0; } else if(to!=slideTo){ slideFrom=slide; slideTo=to; slideAt=t-.008; }
+  bool hide=startmenu::blocked()||(cfg.autohide&&!inside&&!popOpen()&&!dragging&&!settingsOpen()&&(int)(GetTickCount()-leftAt)>cfg.hideDelay); float to=hide?1:0; double t=now();
+  if(to!=slideTo){ slideFrom=slide; slideTo=to; slideAt=t-.008; }
   if(slide!=slideTo){ float k=cfg.animate?(float)std::min(1.0,(t-slideAt)/((slideTo?.28:.24)*100/cfg.animSpeed)):1; float e=slideTo?(k<.5f?4*k*k*k:1-powf(-2*k+2,3)/2):1-powf(1-k,4); slide=k>=1?slideTo:slideFrom+(slideTo-slideFrom)*e; }
   int W=cv.w,Hh=cv.h; int vis=(int)roundf(Hh*(1-slide)); HDC from=cv.dc; if(vis<3){ vis=3; if(strip.begin(W,3,S)){ gfx::clear(0); gfx::fill(RC(barX,0,barW,3),0,0x01000000); strip.end(); from=strip.dc; } } shownPx=vis;
   POINT src={0,cfg.edge&&from==cv.dc?Hh-vis:0},dst={mon.left,cfg.edge?mon.top:mon.bottom-vis}; SIZE sz={W,vis}; BLENDFUNCTION bf={AC_SRC_OVER,0,255,AC_SRC_ALPHA}; UpdateLayeredWindow(gBar,0,&dst,&sz,from,&src,0,&bf,ULW_ALPHA);
@@ -142,7 +142,7 @@ static bool contentAnim=false;
 static void frame(){ double t=now(); dt=t-lastFrame; if(dt>.05)dt=.016; lastFrame=t; if(dirty||contentAnim||!cv.dc){ dirty=false; contentAnim=draw(); } bool a=present(); bool p=popFrame(); if(a||contentAnim||p) SetEvent(animEv); else ResetEvent(animEv); }
 // Where the mouse really is decides whether the bar is wanted; checked often so it reacts at once.
 void barKick(){ if(animEv)SetEvent(animEv); }
-static void checkInside(){ POINT p; GetCursorPos(&p); int h=slide>.5f&&slideTo?3:stripH(); bool in=p.x>=mon.left+barX*S&&p.x<mon.left+(barX+barW)*S&&(cfg.edge?p.y>=mon.top&&p.y<mon.top+h:p.y<mon.bottom&&p.y>=mon.bottom-h)&&!fullscreen; if(in!=inside){ inside=in; if(!in)leftAt=GetTickCount(); } if(cfg.autohide&&(inside||popOpen()||settingsOpen()||dragging)!=(slideTo==0))frame(); }
+static void checkInside(){ POINT p; GetCursorPos(&p); int h=slide>.5f&&slideTo?3:stripH(); bool in=p.x>=mon.left&&p.x<mon.right&&(cfg.edge?p.y>=mon.top&&p.y<mon.top+h:p.y<mon.bottom&&p.y>=mon.bottom-h)&&!fullscreen; if(in!=inside){ inside=in; if(!in)leftAt=GetTickCount(); } startmenu::check(); if(startmenu::blocked()!=(slideTo==1)&&startmenu::blocked())frame(); if(cfg.autohide&&!startmenu::blocked()&&(inside||popOpen()||settingsOpen()||dragging)!=(slideTo==0))frame(); }
 // ---- reserving screen space so maximised windows stop at the bar ----
 static void appbar(){
   APPBARDATA a={sizeof a}; a.hWnd=gBar; a.uCallbackMessage=WM_APP+2; monRect();

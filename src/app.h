@@ -28,7 +28,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.2.0"
+#define APP_VER  L"0.2.1"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -147,6 +147,7 @@ namespace tray {
   struct Icon{ HWND hwnd=0; UINT id=0,msg=0,version=0; GUID guid={}; bool hasGuid=false,hidden=false; wstring tip; PixP pix; RECT rect={}; };
   extern vector<Icon> icons; void start(); void stop(); void keepFirst(); void prune(); bool ownBroadcast(); void explorerRestarted(); void mouse(Icon,UINT ev,POINT);
 }
+namespace startmenu { void check(); bool blocked(); }
 // ---------- UI ----------
 extern HWND gBar; extern HINSTANCE gInst;
 bool barCreate(); void barApply();   // apply = settings changed
