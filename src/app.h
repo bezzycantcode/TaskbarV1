@@ -23,12 +23,13 @@
 #include <functional>
 #include <algorithm>
 #include <cmath>
+#include <atomic>
 using std::wstring; using std::string; using std::vector;
 typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.3.2"
+#define APP_VER  L"0.3.3"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -161,6 +162,7 @@ void popPreview(AppP app,POINT anchor);
 void popPanel(const string& id,POINT anchor); bool popJustClosed(const string& id); bool popFrame(); void popRedraw();
 struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; float maxH=900; vector<int> keys; wstring chars; bool enter=false; std::function<void()> after; bool wantKeys=false; };
 float panelRun(const string& id,float W,In& in); float panelWidth(const string& id); void panelOpened(const string& id); void panelTick(); bool panelLively(const string& id);
+extern std::atomic<HWND> gKeysTo; // the window that should receive typing, whatever Windows considers active
 bool panelKeys(const string& id); void popFocus();
 Col popFg(); Col popBg();
 void popTray(POINT anchor); void popTrayChanged();

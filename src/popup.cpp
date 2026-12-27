@@ -5,13 +5,14 @@ static HWND w; static Kind kind; static vector<MenuItem> items; static wstring t
 static string pid,closedId; static DWORD closedAt=0,closeAt=0; static In in; static bool dirty=false; static float fade=0; static bool opening=false,closing=false; static double lastT=0; static int focusTries=0;
 static const float CW=214,CHH=156,RH=36,TC=44,TF=28; static const int TCOLS=5; static vector<int> tv;
 static double secs(){ LARGE_INTEGER f,c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart/f.QuadPart; }
+std::atomic<HWND> gKeysTo{0};
 static void trayList(){ tv.clear(); for(size_t i=0;i<tray::icons.size();i++) if(!tray::icons[i].hidden&&tray::icons[i].msg)tv.push_back(i); }
 static float P(){ return std::max(6.f,cfg.panelRadius*.45f); }
 Col popFg(){ return (cfg.panelMatch?cfg.fg:cfg.panelFg)|0xFF000000; }
 Col popBg(){ Col b=cfg.panelMatch?cfg.bg:cfg.panelBg; return ((Col)(cfg.panelOpacity*255/100)<<24)|(b&0xFFFFFF); }
 static float radius(){ return kind==TIP?std::min(10,cfg.panelRadius):cfg.panelRadius; }
 static void paint(){
-  if(kind==PANEL){ static bool had; struct Ask{ ~Ask(){ bool n=kind==PANEL&&in.wantKeys; if(n&&!had)focusTries=0; had=n; if(n&&GetForegroundWindow()==w)focusTries=99; else if(n&&focusTries<12&&IsWindowVisible(w)){ focusTries++; PostMessageW(w,WM_APP+1,0,0); } } } ask; // panels say how tall they need to be; follow them
+  if(kind==PANEL){ static bool had; struct Ask{ ~Ask(){ bool n=kind==PANEL&&in.wantKeys; gKeysTo=n?w:0; if(n&&!had)focusTries=0; had=n; if(n&&GetForegroundWindow()==w)focusTries=99; else if(n&&focusTries<12&&IsWindowVisible(w)){ focusTries++; PostMessageW(w,WM_APP+1,0,0); } } } ask; // panels say how tall they need to be; follow them
     { int nw=(int)ceilf(panelWidth(pid)*S); if(nw!=PW){ MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(anc,MONITOR_DEFAULTTONEAREST),&mi); int side=(int)(std::max(8,cfg.marginX)*S); PX=std::max((int)mi.rcMonitor.left+side,std::min((int)mi.rcMonitor.right-nw-side,PX+(PW-nw)/2)); PW=nw; } }
     for(int k=0;k<2;k++){ if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S; gfx::clear(0); gfx::fill(RC(0,0,W,H),radius(),popBg()); float h=panelRun(pid,W,in); in.clicked=false; in.chars.clear(); in.enter=false; in.wheel=0; in.keys.clear(); if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),radius(),alpha(popFg(),.14f),1); cv.end(); int nh=(int)ceilf(h*S); if(nh==PH)break; if(!cfg.edge)PY+=PH-nh; PH=nh; }
     if(in.after){ auto f=in.after; in.after=0; f(); } return; }
@@ -36,7 +37,7 @@ static int hit(POINT q,bool& x){ x=false; float p=P(),px=q.x/S-p,py=q.y/S-p;
   if(kind==TRAY){ int c=(int)floorf(px/TC),r=(int)floorf(py/TC),i=r*TCOLS+c; return c>=0&&c<TCOLS&&r>=0&&i<(int)tv.size()?i:-1; }
   if(kind==PREV){ int i=(int)floorf(px/CW); if(px>=0&&i<(int)pw.size()){ x=px>i*CW+CW-36&&py<32; return i; } } return -1; }
 static void clearThumbs(){ for(auto t:th) if(t)DwmUnregisterThumbnail(t); th.clear(); }
-void popClose(){ if(kind==NONE)return; KillTimer(w,1); clearThumbs(); closedId=kind==TRAY?"tray":kind==PANEL?pid:""; closedAt=GetTickCount(); closeAt=0; kind=NONE; closing=true; items.clear(); papp=0; pw.clear(); hot=-1; pid=""; if(GetCapture()==w)ReleaseCapture(); barKick(); barInvalidate(); }
+void popClose(){ gKeysTo=0; if(kind==NONE)return; KillTimer(w,1); clearThumbs(); closedId=kind==TRAY?"tray":kind==PANEL?pid:""; closedAt=GetTickCount(); closeAt=0; kind=NONE; closing=true; items.clear(); papp=0; pw.clear(); hot=-1; pid=""; if(GetCapture()==w)ReleaseCapture(); barKick(); barInvalidate(); }
 bool popJustClosed(const string& id){ if(closedId==id&&GetTickCount()-closedAt<350){ closedId=""; return true; } return false; }
 bool popOpen(){ return kind!=NONE; } bool popIsMenu(){ return kind==MENU||kind==TRAY||kind==PANEL; } App* popApp(){ return kind==PREV?papp.get():0; }
 bool popContains(POINT p){ return kind!=NONE&&p.x>=PX&&p.y>=PY&&p.x<PX+PW&&p.y<PY+PH; }
@@ -68,7 +69,7 @@ static void show(float W,float H,POINT a){
   { LONG_PTR ex=GetWindowLongPtrW(w,GWL_EXSTYLE),q=kind==PANEL&&panelKeys(pid)?ex&~(LONG_PTR)WS_EX_NOACTIVATE:ex|WS_EX_NOACTIVATE; if(q!=ex)SetWindowLongPtrW(w,GWL_EXSTYLE,q); }
   paint(); present(); SetWindowPos(w,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW); SetTimer(w,1,30,0); dirty=false; barKick();
 }
-static void pre(){ focusTries=0; S=GetDpiForWindow(gBar)/96.f; clearThumbs(); pw.clear(); papp=0; pid=""; in=In(); }
+static void pre(){ gKeysTo=0; focusTries=0; S=GetDpiForWindow(gBar)/96.f; clearThumbs(); pw.clear(); papp=0; pid=""; in=In(); }
 void popMenu(vector<MenuItem> v,POINT a){ pre(); kind=MENU; items=v; float p=P(),W=180,H=2*p; for(auto&i:items){ H+=i.sep?9:RH; W=std::max(W,std::min(380.f,gfx::measure(i.text,13)+26+2*p)); } show(W,H,a); }
 void popTip(const wstring& t,POINT a){ pre(); kind=TIP; tip=t; show(std::min(420.f,gfx::measure(t,12)+24),30,a); }
 void popPanel(const string& id,POINT a){ if(popJustClosed(id))return; pre(); kind=PANEL; pid=id; panelOpened(id); { MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); in.maxH=(mi.rcMonitor.bottom-mi.rcMonitor.top)/S-cfg.height-cfg.marginY-30; } show(panelWidth(id),200,a); if(panelKeys(id))popFocus(); }

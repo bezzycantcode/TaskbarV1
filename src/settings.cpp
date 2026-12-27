@@ -113,6 +113,7 @@ static void pgText(){
 }
 static void pgBehave(){
   heading(L"Start menu"); toggle(L"Use the Barsmith Start menu",cfg.ownStart,L"Off uses the Windows one"); toggle(L"Open it with the Windows key too",cfg.winKey); heading(L"Privacy"); toggle(L"Keep track of screen time",cfg.screentime,L"Saved on this laptop only"); toggle(L"Keep recent copies on the shelf",cfg.shelf,L"In memory only, emptied when Barsmith closes"); int fh=cfg.fahrenheit; toggle(L"Weather in Fahrenheit",cfg.fahrenheit); if(fh!=cfg.fahrenheit)weather::refresh();
+  heading(L"Weather"); { static wstring q; static wstring asked; RectF r=row(L"Your town",cfg.town.empty()?L"Type it, then pick from the list":(L"Now showing "+cfg.town).c_str()); field("town",RC(r.right-272,r.top+10,260,32),q,L"Type your town"); if(q!=asked){ asked=q; weather::search(q); SetTimer(w,2,300,0); } if(q.size()>1&&flt.empty()) for(auto&p:weather::places()) if(rowBtn(p.name.c_str(),p.where.c_str(),L"Choose",true)){ weather::choose(p); q=asked=L""; edId=""; changed=true; break; } }
   heading(L"Hiding"); toggle(L"Hide the bar when the mouse is not on it",cfg.autohide); slider("hd",L"Wait before hiding",cfg.hideDelay,0,5000,L" ms"); toggle(L"Hide during full-screen games and videos",cfg.hideFullscreen); toggle(L"Stop windows from covering the bar",cfg.reserve,L"Only when the bar does not hide itself");
   heading(L"Movement"); toggle(L"Smooth animations",cfg.animate); slider("as",L"Animation speed",cfg.animSpeed,25,400,L"%");
 }
@@ -152,7 +153,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM a,LPARAM l){
   case WM_SIZE: scroll=std::max(0.f,std::min(std::max(0.f,contentH-HIWORD(l)/S),scroll)); InvalidateRect(h,0,0); return 0;
   case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize={(LONG)(820*S),(LONG)(460*S)}; return 0;
   case WM_DPICHANGED:{ RECT* r=(RECT*)l; SetWindowPos(h,0,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE); return 0; }
-  case WM_TIMER: KillTimer(h,1); if(down)SetTimer(h,1,450,0); else remember(); return 0;
+  case WM_TIMER: if(a==2){ static int n; InvalidateRect(h,0,0); if(++n>20){ n=0; KillTimer(h,2); } return 0; } KillTimer(h,1); if(down)SetTimer(h,1,450,0); else remember(); return 0;
   case WM_KEYDOWN: if(GetKeyState(VK_CONTROL)<0){ if(a=='Z')travel(-1); if(a=='Y')travel(1); } return 0;
   case WM_CLOSE: ShowWindow(h,SW_HIDE); barKick(); cfgSave(cfgPath()); return 0;
   }
