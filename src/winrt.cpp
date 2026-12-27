@@ -107,10 +107,19 @@ wstring low(wstring s){ for(auto&c:s)c=towlower(c); return s; }
 }
 void winrtQuit(){ wMedia.trial.quit(); wNotif.trial.quit(); }
 namespace media {
-static std::mutex& mx=*new std::mutex; static Now& st=*new Now; static ULONGLONG at=0,holdPos=0,holdPlay=0; // at = when st.pos was true; hold* = trust our own click until the player catches up
-static double posNow(const Now& n){ double p=n.pos+(n.playing?(GetTickCount64()-at)/1000.0:0); return n.len>0?std::min(p,n.len):p; }
-Now get(){ std::lock_guard<std::mutex> l(mx); Now n=st; if(n.on)n.pos=posNow(n); return n; }
-static void off(){ { std::lock_guard<std::mutex> l(mx); if(!st.on)return; st=Now(); } changed(); }
+// Every player Windows knows about, each with its own state; "pick" is the one the bar shows and controls.
+struct Src{ Now n; ULONGLONG at=0,holdPos=0,holdPlay=0,nextCover=0; wstring track; int tries=0; unsigned long long hash=0; };
+static std::mutex& mx=*new std::mutex; static vector<Src>& all_=*new vector<Src>; static wstring pick,autoPick; // at = when n.pos was true; hold* = trust our own click until the player catches up
+static double posNow(const Src& s){ double p=s.n.pos+(s.n.playing?(GetTickCount64()-s.at)/1000.0:0); return s.n.len>0?std::min(p,s.n.len):p; }
+static Src* byKey(const wstring& k){ for(auto&s:all_)if(s.n.key==k)return &s; return 0; }
+static Src* chosen(){ // a choice the user made stays; otherwise stay with whatever is playing, Spotify first
+  if(Src* s=byKey(pick))return s; if(pick==L"spotify")for(auto&s:all_)if(s.n.spotify){ pick=s.n.key; return &s; } Src* a=byKey(autoPick); if(!a||!a->n.playing){ Src* b=0; for(auto&s:all_)if(s.n.playing&&(!b||(s.n.spotify&&!b->n.spotify)))b=&s; if(b)a=b; if(!a)for(auto&s:all_)if(s.n.spotify)a=&s; if(!a&&!all_.empty())a=&all_[0]; } if(a)autoPick=a->n.key; return a; }
+Now get(){ std::lock_guard<std::mutex> l(mx); Src* s=chosen(); if(!s)return Now(); Now n=s->n; n.pos=posNow(*s); return n; }
+vector<Now> list(){ std::lock_guard<std::mutex> l(mx); vector<Now> v; for(auto&s:all_){ v.push_back(s.n); v.back().pos=posNow(s); } return v; }
+void select(const wstring& k){ { std::lock_guard<std::mutex> l(mx); pick=k; } changed(); }
+void cycle(int d){ { std::lock_guard<std::mutex> l(mx); int n=(int)all_.size(); if(n<2)return; Src* s=chosen(); int i=s?(int)(s-&all_[0]):0; pick=all_[((i+d)%n+n)%n].n.key; } changed(); }
+void selectSpotify(){ { std::lock_guard<std::mutex> l(mx); pick=L"spotify"; for(auto&s:all_)if(s.n.spotify)pick=s.n.key; } changed(); }
+static void off(){ { std::lock_guard<std::mutex> l(mx); if(all_.empty())return; all_.clear(); } changed(); }
 static PixP decode(BYTE* data,unsigned len,bool spotify){
   static IWICImagingFactory* wic=0; if(!wic)CoCreateInstance(CLSID_WICImagingFactory,0,CLSCTX_INPROC_SERVER,__uuidof(IWICImagingFactory),(void**)&wic); if(!wic)return 0; // only this thread gets here
   PixP out; IWICStream* s=0; IWICBitmapDecoder* d=0; IWICBitmapFrameDecode* f=0; IWICFormatConverter* c=0; IWICBitmapClipper* cl=0; IWICBitmapScaler* sc=0; UINT w=0,h=0;
@@ -123,46 +132,53 @@ static PixP decode(BYTE* data,unsigned len,bool spotify){
     UINT m=std::max(w,h); if(m>320){ UINT a=std::max(1u,w*320/m),b=std::max(1u,h*320/m); if(SUCCEEDED(wic->CreateBitmapScaler(&sc))&&SUCCEEDED(sc->Initialize(src,a,b,WICBitmapInterpolationModeFant))){ src=sc; w=a; h=b; } }
     auto p=std::make_shared<Pix>(); p->w=w; p->h=h; p->px.resize((size_t)w*h); if(SUCCEEDED(src->CopyPixels(0,w*4,w*h*4,(BYTE*)p->px.data())))out=p; }
   if(sc)sc->Release(); if(cl)cl->Release(); if(c)c->Release(); if(f)f->Release(); if(d)d->Release(); if(s)s->Release(); return out; }
-// The manager lives as long as the thread. S_OK with an empty session means nothing is playing.
+// The manager lives as long as the thread. S_OK with an empty list means nothing is playing.
 static Obj& mgr=*new Obj;
-static HRESULT session(Obj& s){
+static HRESULT sessions(vector<Obj>& out){
   if(!mgr){ Obj f; HRESULT h=factory(L"Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager",I_ManagerStatics,f); if(FAILED(h))return h; Obj op; h=f.call(Statics::RequestAsync,(void**)&op.p); if(FAILED(h)){ op.p=0; return h; } if(!wait(op,5000))return E_FAIL; mgr=op.get(Async::GetResults,I_Manager); if(!mgr)return E_FAIL; }
   Obj all; HRESULT h=mgr.call(Manager::GetSessions,(void**)&all.p); if(FAILED(h)||!all){ if(FAILED(h))all.p=0; mgr.drop(); return FAILED(h)&&!missing(h)?h:E_FAIL; }
-  UINT32 n=all.val<UINT32>(Vec::Size,0); for(UINT32 i=0;i<n&&i<64;i++){ Obj x=all.get(Vec::GetAt,I_Session,i); if(x&&low(x.str(Session::SourceAppUserModelId)).find(L"spotify")!=wstring::npos){ s=std::move(x); return S_OK; } }
-  s=mgr.get(Manager::GetCurrentSession,I_Session); return S_OK; }
+  UINT32 n=all.val<UINT32>(Vec::Size,0); for(UINT32 i=0;i<n&&i<8;i++){ Obj x=all.get(Vec::GetAt,I_Session,i); if(x)out.push_back(std::move(x)); } return S_OK; }
+static Obj propsOf(const Obj& s){ Obj op=s.raw(Session::TryGetMediaPropertiesAsync); if(op&&wait(op,2000))return op.get(Async::GetResults,I_Props); return Obj(); }
+static wstring nice(const wstring& id){ wstring l=low(id); static const wchar_t* m[][2]={{L"spotify",L"Spotify"},{L"chrome",L"Chrome"},{L"msedge",L"Edge"},{L"microsoftedge",L"Edge"},{L"firefox",L"Firefox"},{L"308046b0af4a39cb",L"Firefox"},{L"brave",L"Brave"},{L"opera",L"Opera"},{L"vivaldi",L"Vivaldi"},{L"vlc",L"VLC"},{L"zunemusic",L"Media Player"},{L"zunevideo",L"Films and TV"},{L"capcut",L"CapCut"},{L"itunes",L"iTunes"},{L"applemusic",L"Apple Music"}}; for(auto&x:m)if(l.find(x[0])!=wstring::npos)return x[1]; size_t b=id.rfind(L'!'); wstring s=b==wstring::npos?id:id.substr(0,id.find(L'_')); size_t p=s.find_last_of(L"\\"); if(p!=wstring::npos)s=s.substr(p+1); if(s.size()>4&&low(s.substr(s.size()-4))==L".exe")s=s.substr(0,s.size()-4); return s.empty()?L"Player":s; }
 static vector<BYTE> thumb(const Obj& props){ vector<BYTE> v; if(!rt().stream)return v; Obj r=props.get(Props::Thumbnail,I_StreamRef); if(!r)return v; Obj op=r.raw(StreamRef::OpenReadAsync); if(!op||!wait(op,3000))return v; Obj ra=op.raw(Async::GetResults); if(!ra)return v;
   IStream* s=0; if(FAILED(rt().stream(ra.p,IID_IStream,(void**)&s))||!s)return v; BYTE b[16384]; ULONG n=0; while(SUCCEEDED(s->Read(b,sizeof b,&n))&&n&&v.size()<(16u<<20)){ v.insert(v.end(),b,b+n); n=0; } s->Release(); return v; }
+static Src read(const Obj& s,const Obj& props){ Src r; Now& n=r.n; n.on=true; n.app=s.str(Session::SourceAppUserModelId); n.source=nice(n.app); n.title=props.str(Props::Title); n.artist=props.str(Props::Artist); n.album=props.str(Props::AlbumTitle); n.spotify=low(n.app).find(L"spotify")!=wstring::npos; double rate=1;
+  if(Obj i=s.get(Session::GetPlaybackInfo,I_Info)){ n.playing=i.val<int>(Info::PlaybackStatus,0)==4; n.shuffle=i.raw(Info::IsShuffleActive).flag(Ref::Value); n.repeat=std::clamp(i.raw(Info::AutoRepeatMode).val<int>(Ref::Value,0),0,2); rate=i.raw(Info::PlaybackRate).val<double>(Ref::Value,1); if(!(rate>0&&rate<16))rate=1;
+    Obj c=i.get(Info::Controls,I_Controls); n.canNext=c.flag(Controls::IsNextEnabled); n.canPrev=c.flag(Controls::IsPreviousEnabled); n.canSeek=c.flag(Controls::IsPlaybackPositionEnabled); }
+  if(Obj l=s.get(Session::GetTimelineProperties,I_Timeline)){ long long a=l.val<long long>(Timeline::StartTime,0),u=l.val<long long>(Timeline::LastUpdatedTime,0); n.len=std::max(0.0,(l.val<long long>(Timeline::EndTime,0)-a)/1e7); n.pos=(l.val<long long>(Timeline::Position,0)-a)/1e7;
+    if(n.playing&&u>116444736000000000ll)n.pos+=std::max(0.0,(nowTicks()-u)/1e7)*rate; // players report a position now and then; a date before 1970 means they never did
+    n.pos=std::max(0.0,n.len>0?std::min(n.pos,n.len):n.pos); }
+  r.at=GetTickCount64(); return r; }
 static int tick(){
-  static wstring key; static int tries=0,fails=0; static ULONGLONG nextCover=0; static unsigned long long hash=0; static PixP cover;
-  Obj s; HRESULT h=session(s); if(missing(h))return 60000; Now n; Obj props; bool bad=FAILED(h);
-  if(s){ wMedia.trial.arm(2); Obj op=s.raw(Session::TryGetMediaPropertiesAsync); if(op&&wait(op,2000))props=op.get(Async::GetResults,I_Props); if(!props)bad=true; }
-  if(bad){ if(++fails<6)return 500; } else fails=0; // a short failure should not blink the widget away
-  ULONGLONG t=GetTickCount64();
-  if(props){ n.on=true; n.app=s.str(Session::SourceAppUserModelId); n.title=props.str(Props::Title); n.artist=props.str(Props::Artist); n.album=props.str(Props::AlbumTitle); n.spotify=low(n.app).find(L"spotify")!=wstring::npos; double rate=1;
-    if(Obj i=s.get(Session::GetPlaybackInfo,I_Info)){ n.playing=i.val<int>(Info::PlaybackStatus,0)==4; n.shuffle=i.raw(Info::IsShuffleActive).flag(Ref::Value); n.repeat=std::clamp(i.raw(Info::AutoRepeatMode).val<int>(Ref::Value,0),0,2); rate=i.raw(Info::PlaybackRate).val<double>(Ref::Value,1); if(!(rate>0&&rate<16))rate=1;
-      Obj c=i.get(Info::Controls,I_Controls); n.canNext=c.flag(Controls::IsNextEnabled); n.canPrev=c.flag(Controls::IsPreviousEnabled); n.canSeek=c.flag(Controls::IsPlaybackPositionEnabled); }
-    if(Obj l=s.get(Session::GetTimelineProperties,I_Timeline)){ long long a=l.val<long long>(Timeline::StartTime,0),u=l.val<long long>(Timeline::LastUpdatedTime,0); n.len=std::max(0.0,(l.val<long long>(Timeline::EndTime,0)-a)/1e7); n.pos=(l.val<long long>(Timeline::Position,0)-a)/1e7;
-      if(n.playing&&u>116444736000000000ll)n.pos+=std::max(0.0,(nowTicks()-u)/1e7)*rate; // players report a position now and then; a date before 1970 means they never did
-      n.pos=std::max(0.0,n.len>0?std::min(n.pos,n.len):n.pos); }
-    wstring k=n.app+L"\n"+n.title+L"\n"+n.artist+L"\n"+n.album; bool fresh=k!=key; if(fresh){ key=k; tries=0; nextCover=0; }
+  static int fails=0; vector<Obj> ss; HRESULT h=sessions(ss); if(missing(h))return 60000; if(FAILED(h)){ if(++fails<6)return 500; }
+  vector<Src> was; { std::lock_guard<std::mutex> l(mx); was=all_; } vector<Src> v; vector<Obj> ps; bool bad=false; if(!ss.empty())wMedia.trial.arm(2);
+  for(auto&s:ss){ Obj p=propsOf(s); if(!p){ bad=true; continue; } v.push_back(read(s,p)); ps.push_back(std::move(p)); }
+  if(SUCCEEDED(h)){ if(bad){ if(++fails<6&&v.size()<was.size())return 500; } else fails=0; } // a short failure should not blink the widget away
+  // Two players can come from one program (two browser windows), so tell them apart by what they are playing and keep each one's name steady.
+  vector<char> used(was.size(),0); auto take=[&](Src& s,size_t j){ used[j]=1; Src& o=was[j]; s.n.key=o.n.key; s.n.cover=o.n.cover; s.track=o.track; s.tries=o.tries; s.nextCover=o.nextCover; s.hash=o.hash; };
+  for(auto&s:v)for(size_t j=0;j<was.size();j++)if(!used[j]&&was[j].n.app==s.n.app&&was[j].n.title==s.n.title){ take(s,j); break; }
+  for(auto&s:v)if(s.n.key.empty())for(size_t j=0;j<was.size();j++)if(!used[j]&&was[j].n.app==s.n.app){ take(s,j); break; }
+  for(auto&s:v)if(s.n.key.empty()){ int k=1; auto clash=[&](const wstring& x){ for(auto&q:v)if(q.n.key==x)return true; return false; }; wstring key; do key=low(s.n.app)+L"#"+std::to_wstring(k++); while(clash(key)); s.n.key=key; }
+  for(size_t i=0;i<v.size();i++){ Src& s=v[i]; ULONGLONG t=GetTickCount64(); wstring k=s.n.title+L"\n"+s.n.artist+L"\n"+s.n.album; if(k!=s.track){ s.track=k; s.tries=0; s.nextCover=0; }
     // players often announce the title before its picture, so look again after one and four seconds, then leave it
-    if(tries<3&&t>=nextCover){ auto d=thumb(props); tries++; nextCover=GetTickCount64()+(tries==1?1000:3000);
-      if(d.empty()){ if(tries==1){ cover=0; hash=0; } } else { unsigned long long x=1469598103934665603ull; for(BYTE b:d)x=(x^b)*1099511628211ull; if(x!=hash||!cover){ cover=0; cover=decode(d.data(),(unsigned)d.size(),n.spotify); hash=x; } } }
-    n.cover=cover; }
-  else { key.clear(); cover=0; hash=0; }
-  bool diff; { std::lock_guard<std::mutex> l(mx); double was=posNow(st); t=GetTickCount64(); if(n.on&&st.on&&n.title==st.title){ if(t<holdPos)n.pos=was; if(t<holdPlay)n.playing=st.playing; }
-    diff=n.on!=st.on||n.playing!=st.playing||n.canNext!=st.canNext||n.canPrev!=st.canPrev||n.canSeek!=st.canSeek||n.shuffle!=st.shuffle||n.repeat!=st.repeat||n.title!=st.title||n.artist!=st.artist||n.album!=st.album||n.app!=st.app||n.cover!=st.cover||fabs(n.len-st.len)>.5||(n.on&&fabs(n.pos-was)>1.5);
-    st=n; at=t; }
+    if(s.tries<3&&t>=s.nextCover){ auto d=thumb(ps[i]); s.tries++; s.nextCover=GetTickCount64()+(s.tries==1?1000:3000);
+      if(d.empty()){ if(s.tries==1){ s.n.cover=0; s.hash=0; } } else { unsigned long long x=1469598103934665603ull; for(BYTE b:d)x=(x^b)*1099511628211ull; if(x!=s.hash||!s.n.cover){ s.n.cover=decode(d.data(),(unsigned)d.size(),s.n.spotify); s.hash=x; } } } }
+  std::stable_sort(v.begin(),v.end(),[](const Src&a,const Src&b){ return a.n.key<b.n.key; }); // a fixed order, so nothing jumps about under the mouse
+  bool diff; { std::lock_guard<std::mutex> l(mx); diff=v.size()!=all_.size(); for(auto&s:v){ Src* o=byKey(s.n.key); if(!o){ diff=true; continue; } double p=posNow(*o); ULONGLONG t=GetTickCount64(); s.holdPos=o->holdPos; s.holdPlay=o->holdPlay; if(s.n.title==o->n.title){ if(t<o->holdPos){ s.n.pos=p; s.at=t; } if(t<o->holdPlay)s.n.playing=o->n.playing; } const Now&a=s.n,&b=o->n;
+      diff=diff||a.playing!=b.playing||a.canNext!=b.canNext||a.canPrev!=b.canPrev||a.canSeek!=b.canSeek||a.shuffle!=b.shuffle||a.repeat!=b.repeat||a.title!=b.title||a.artist!=b.artist||a.album!=b.album||a.cover!=b.cover||fabs(a.len-b.len)>.5||fabs(posNow(s)-p)>1.5; } all_.swap(v); }
   if(diff)changed(); return 500; }
 void start(){ wMedia.begin(L"media",tick,off); }
-template<class... A> static void send(int slot,int bit,A... a){ wMedia.post([=]{ Obj s; if(FAILED(session(s))||!s)return; wMedia.trial.arm(bit); wait(s.raw(slot,a...),2000); }); } // the thread polls again right after
-void toggle(){ { std::lock_guard<std::mutex> l(mx); if(!st.on)return; st.pos=posNow(st); at=GetTickCount64(); st.playing=!st.playing; holdPlay=at+800; } send(Session::TryTogglePlayPauseAsync,4); changed(); }
-void next(){ send(Session::TrySkipNextAsync,8); }
-void prev(){ send(Session::TrySkipPreviousAsync,16); }
-void seek(double s){ if(!(s>0))s=0; { std::lock_guard<std::mutex> l(mx); if(!st.on||!st.canSeek)return; if(st.len>0)s=std::min(s,st.len); st.pos=s; at=GetTickCount64(); holdPos=at+1500; }
-  wMedia.post([s]{ Obj x; if(FAILED(session(x))||!x)return; long long a=x.get(Session::GetTimelineProperties,I_Timeline).val<long long>(Timeline::StartTime,0); wMedia.trial.arm(32); wait(x.raw(Session::TryChangePlaybackPositionAsync,a+(long long)(s*1e7)),2000); }); changed(); }
-void setShuffle(bool on){ send(Session::TryChangeShuffleActiveAsync,64,(BYTE)on); }
-void setRepeat(int r){ send(Session::TryChangeAutoRepeatModeAsync,128,std::clamp(r,0,2)); }
+// Finds the live session behind a key again, because Windows may have replaced it since the last look.
+static bool live(const wstring& key,Obj& out){ wstring app,title; { std::lock_guard<std::mutex> l(mx); Src* s=byKey(key); if(!s)return false; app=s->n.app; title=s->n.title; } vector<Obj> ss; if(FAILED(sessions(ss)))return false; vector<size_t> m; for(size_t i=0;i<ss.size();i++)if(ss[i].str(Session::SourceAppUserModelId)==app)m.push_back(i); if(m.empty())return false; size_t w=m[0]; if(m.size()>1)for(size_t i:m){ Obj p=propsOf(ss[i]); if(p&&p.str(Props::Title)==title){ w=i; break; } } out=std::move(ss[w]); return true; }
+static wstring keyOr(const wstring& k){ if(!k.empty())return k; std::lock_guard<std::mutex> l(mx); Src* s=chosen(); return s?s->n.key:L""; }
+template<class... A> static void send(const wstring& key,int slot,int bit,A... a){ wMedia.post([=]{ Obj s; if(!live(key,s))return; wMedia.trial.arm(bit); wait(s.raw(slot,a...),2000); }); } // the thread polls again right after
+void toggle(const wstring& k0){ wstring k=keyOr(k0); { std::lock_guard<std::mutex> l(mx); Src* s=byKey(k); if(!s)return; s->n.pos=posNow(*s); s->at=GetTickCount64(); s->n.playing=!s->n.playing; s->holdPlay=s->at+800; if(k0.empty())pick=k; } send(k,Session::TryTogglePlayPauseAsync,4); changed(); }
+void next(){ send(keyOr(L""),Session::TrySkipNextAsync,8); }
+void prev(){ send(keyOr(L""),Session::TrySkipPreviousAsync,16); }
+void seek(double t){ if(!(t>0))t=0; wstring k=keyOr(L""); { std::lock_guard<std::mutex> l(mx); Src* s=byKey(k); if(!s||!s->n.canSeek)return; if(s->n.len>0)t=std::min(t,s->n.len); s->n.pos=t; s->at=GetTickCount64(); s->holdPos=s->at+1500; }
+  wMedia.post([t,k]{ Obj x; if(!live(k,x))return; long long a=x.get(Session::GetTimelineProperties,I_Timeline).val<long long>(Timeline::StartTime,0); wMedia.trial.arm(32); wait(x.raw(Session::TryChangePlaybackPositionAsync,a+(long long)(t*1e7)),2000); }); changed(); }
+void setShuffle(bool on){ send(keyOr(L""),Session::TryChangeShuffleActiveAsync,64,(BYTE)on); }
+void setRepeat(int r){ send(keyOr(L""),Session::TryChangeAutoRepeatModeAsync,128,std::clamp(r,0,2)); }
 }
 namespace notif {
 static std::mutex& mx=*new std::mutex; static vector<Note>& notes=*new vector<Note>; static std::set<unsigned>& gone=*new std::set<unsigned>; // gone = dismissed here, Windows may still list it for a moment

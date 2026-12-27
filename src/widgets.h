@@ -3,8 +3,8 @@
 #include "app.h"
 // ---- what is playing (Spotify first, else any player) ---- src/winrt.cpp + bridge/ (Rust DLL)
 namespace media {
-  struct Now{ bool on=false,playing=false,canNext=false,canPrev=false,canSeek=false,shuffle=false; int repeat=0; wstring title,artist,album,app; PixP cover; double pos=0,len=0; bool spotify=false; }; // repeat 0 off, 1 track, 2 list; pos is already advanced to "now"
-  void start(); Now get(); void toggle(); void next(); void prev(); void seek(double seconds); void setShuffle(bool); void setRepeat(int); }
+  struct Now{ bool on=false,playing=false,canNext=false,canPrev=false,canSeek=false,shuffle=false; int repeat=0; wstring title,artist,album,app,key,source; PixP cover; double pos=0,len=0; bool spotify=false; }; // repeat 0 off, 1 track, 2 list; pos is already advanced to "now"
+  void start(); Now get(); /* the chosen player */ vector<Now> list(); void select(const wstring& key); void cycle(int dir); void selectSpotify(); void toggle(const wstring& key=L""); void next(); void prev(); void seek(double seconds); void setShuffle(bool); void setRepeat(int); }
 // ---- Windows notifications ----
 namespace notif {
   struct Note{ unsigned id=0; wstring app,aumid,title,body; long long time=0; }; // time = unix seconds
