@@ -24,6 +24,13 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/controls.cpp` | Talks to Windows for Wi-Fi, sound devices, brightness and power mode |
 | `src/shell.cpp` | Hiding and restoring the Windows taskbar; volume, Wi-Fi, battery |
 | `src/tray.cpp` | Hidden icons (Discord, Steam and so on) |
-| `src/startmenu.cpp` | Lifts the Windows Start menu clear of the bar |
+| `src/startmenu.cpp` | The Windows key |
+| `src/panels_widgets.inl` | Start menu, search, music, weather, notifications, screen time, shelf, brightness and Claude windows |
+| `src/finder.cpp` | File and app index, and understanding what you typed |
+| `src/winrt.cpp` | What is playing, and Windows notifications |
+| `src/screentime.cpp` | Time per app and website (saved on the laptop only) |
+| `src/weather.cpp` | Weather from Open-Meteo |
+| `src/shelf.cpp` | Recent copies and screenshots (memory only) |
+| `src/devices.cpp`, `src/brightness.cpp` | Device batteries, screen brightness |
 | `src/update.cpp` | The Update button |
 | `src/gfx.cpp` | Drawing helpers |

@@ -28,7 +28,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.2.1"
+#define APP_VER  L"0.3.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -50,6 +50,7 @@ struct Config {
   wstring repo; int autoUpdate;
   int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
+  int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit,weekNums; wstring town,lat,lon,claudeStart;
   vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs;
   vector<Pin> pins;
 };
@@ -90,7 +91,7 @@ namespace gfx {
   void poly(const vector<D2D1_POINT_2F>& p,Col c,bool filled,float w=1.4f);
   void arc(float cx,float cy,float r,float a0,float a1,Col c,float w);
   void circle(float cx,float cy,float r,Col c,bool filled,float w=1.4f);
-  void image(const PixP& p,RectF r,float op=1);
+  void image(const PixP& p,RectF r,float op=1); void imageRound(const PixP& p,RectF r,float rad);
   enum { L=0,C=1,R=2 };
   void text(const wstring& t,RectF r,float size,Col c,int align=L,int weight=400,const wstring& font=L"",bool wrap=false);
   float measure(const wstring& t,float size,int weight=400,const wstring& font=L"");
@@ -110,7 +111,7 @@ typedef std::shared_ptr<App> AppP;
 extern vector<AppP> apps;
 bool refreshApps();          // true when something changed
 void requestIcon(const AppP&,int px);
-bool drainIcons();
+bool drainIcons(); PixP pathIcon(const wstring& path,const wstring& name,int px); // loads in the background, 0 until ready
 void importWindowsPins();
 void savePinsFromApps();
 void pinFile(const wstring& path);
@@ -141,13 +142,13 @@ namespace audio {
   struct Dev{ wstring id,name; bool on; }; struct Ses{ wstring name; float vol; bool mute; void* v; };
   extern vector<Dev> devs; extern vector<Ses> sess; void load(); void use(const wstring& id); void setSes(size_t i,float v); void muteSes(size_t i);
 }
-namespace power { int mode(); void setMode(int); int brightness(); void setBrightness(int); int minutesLeft(); }
+namespace power { int level(); void want(int percent); void refreshLevel(); int wmiBrightness(); bool wmiSetBrightness(int); int mode(); void setMode(int); int brightness(); void setBrightness(int); int minutesLeft(); }
 // ---------- hidden icons ----------
 namespace tray {
   struct Icon{ HWND hwnd=0; UINT id=0,msg=0,version=0; GUID guid={}; bool hasGuid=false,hidden=false; wstring tip; PixP pix; RECT rect={}; };
   extern vector<Icon> icons; void start(); void stop(); void keepFirst(); void prune(); bool ownBroadcast(); void explorerRestarted(); void mouse(Icon,UINT ev,POINT);
 }
-namespace startmenu { void check(); bool blocked(); }
+namespace startmenu { void check(); bool blocked(); void start(); }
 // ---------- UI ----------
 extern HWND gBar; extern HINSTANCE gInst;
 bool barCreate(); void barApply();   // apply = settings changed
@@ -158,8 +159,9 @@ void popMenu(vector<MenuItem> items,POINT anchor);
 void popTip(const wstring& t,POINT anchor);
 void popPreview(AppP app,POINT anchor);
 void popPanel(const string& id,POINT anchor); bool popJustClosed(const string& id); bool popFrame(); void popRedraw();
-struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; wstring chars; bool enter=false; std::function<void()> after; bool wantKeys=false; };
+struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; float maxH=900; vector<int> keys; wstring chars; bool enter=false; std::function<void()> after; bool wantKeys=false; };
 float panelRun(const string& id,float W,In& in); float panelWidth(const string& id); void panelOpened(const string& id); void panelTick(); bool panelLively(const string& id);
+bool panelKeys(const string& id); void popFocus();
 Col popFg(); Col popBg();
 void popTray(POINT anchor); void popTrayChanged();
 void popClose(); bool popOpen(); bool popIsMenu(); bool popContains(POINT); App* popApp();

@@ -3,19 +3,26 @@
 #include <sstream>
 Config cfg;
 const vector<WidgetInfo> kWidgets={
- {"start",L"Start button",L"Opens the Windows Start menu"},
- {"search",L"Search",L"Opens Windows Search"},
- {"taskview",L"Task view",L"All open windows and desktops"},
+ {"start",L"Start button",L"Your apps, files and power options"},
  {"apps",L"Apps",L"Pinned and running apps"},
- {"media",L"Media controls",L"Previous, play/pause, next"},
- {"sysmon",L"System monitor",L"Processor and memory use"},
- {"tray",L"Hidden icons",L"Discord, Steam and other background apps"},
- {"network",L"Network",L"Signal strength and nearby networks"},
+ {"search",L"Search",L"Finds any app or file as you type"},
+ {"nowplaying",L"Spotify and music",L"Cover, title and controls for what is playing"},
+ {"weather",L"Weather",L"Now, the next hours and the days ahead"},
+ {"notifications",L"Notifications",L"Recent alerts from your apps"},
+ {"screentime",L"Screen time",L"Where your time goes, by app and website"},
+ {"shelf",L"Shelf",L"Recent copies and screenshots, kept for a while"},
+ {"brightness",L"Brightness",L"Scroll to change your screen brightness"},
+ {"claude",L"Claude limit",L"Session countdown and a link to your usage"},
+ {"network",L"Wi-Fi",L"Signal strength and nearby networks"},
  {"volume",L"Volume",L"Scroll to change, middle-click to mute"},
- {"battery",L"Battery",L"Charge level"},
- {"clock",L"Clock",L"Click the time for a timer, the date for a calendar"},
+ {"battery",L"Batteries",L"Your laptop and connected devices"},
+ {"clock",L"Clock and date",L"Click the time for a clock, the date for a calendar"},
+ {"tray",L"Hidden icons",L"Discord, Steam and other background apps"},
+ {"sysmon",L"System monitor",L"Processor and memory use"},
+ {"media",L"Simple media buttons",L"Previous, play/pause, next"},
+ {"taskview",L"Task view",L"All open windows and desktops"},
  {"settings",L"Settings button",L"A shortcut to this window"},
- {"desktop",L"Show desktop",L"Thin strip that minimises everything"}};
+ {"desktop",L"Show desktop",L"Minimises everything"}};
 const wchar_t* widgetName(const string& id){ for(auto&w:kWidgets) if(id==w.id) return w.name; return L""; }
 
 wstring widen(const string& s){ int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,0,0); wstring w(n?n-1:0,0); if(n>1)MultiByteToWideChar(CP_UTF8,0,s.c_str(),-1,&w[0],n); return w; }
@@ -48,8 +55,8 @@ void cfgDefaults(Config& c){
   c=Config();
   c.edge=0;c.labelWidth=150;c.previews=1;c.clock24=1;c.seconds=0;c.showDate=1;c.showDay=0;c.dateFormat=L"";
   c.startIcon=0;c.batteryText=0;c.volumeText=0;c.volumeStep=2;c.reserve=1;c.autohide=1;c.hideFullscreen=1;c.animate=1;c.autoUpdate=1;
-  c.panelMatch=1;c.panelBg=0xFF15171C;c.panelFg=0xFFF4F6FA;c.panelOpacity=96;c.panelRadius=16;c.panelBorder=1;c.glyph=100;c.hoverZoom=8;c.hideDelay=350;c.animSpeed=100;c.markerW=16;c.markerH=3;c.tooltips=1;c.stack=1;
-  c.groups.resize(3); c.groups[Z_CENTER].ids={"start","apps"}; c.groups[Z_RIGHT].ids={"tray","network","volume","battery","clock"};
+  c.panelMatch=1;c.panelBg=0xFF15171C;c.panelFg=0xFFF4F6FA;c.panelOpacity=96;c.panelRadius=16;c.panelBorder=1;c.glyph=100;c.hoverZoom=8;c.hideDelay=350;c.animSpeed=100;c.markerW=16;c.markerH=3;c.tooltips=1;c.stack=1;c.ownStart=1;c.winKey=1;c.clockStyle=0;c.shelf=1;c.screentime=1;c.fahrenheit=0;c.weekNums=1;
+  c.groups.resize(3); c.groups[Z_LEFT].ids={"weather","nowplaying"}; c.groups[Z_CENTER].ids={"start","apps"}; c.groups[Z_RIGHT].ids={"tray","notifications","network","volume","battery","clock"};
   applyTheme(regDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"SystemUsesLightTheme",0)?1:0);
 }
 // ---- where things sit ----
@@ -65,13 +72,13 @@ struct Field{ const char* k; int Config::*i; Col Config::*c; wstring Config::*s;
 #define SS(n) {#n,0,0,&Config::n,0,0}
 static const Field F[]={ I(edge,0,1),I(height,24,120),I(marginX,0,600),I(marginY,0,60),I(radius,0,60),I(fit,0,1),CC(bg),CC(bg2),I(gradient,0,1),CC(border),I(borderW,0,6),CC(fg),CC(accent),CC(idle),CC(hover),CC(active),
  I(btnRadius,0,40),I(iconSize,12,96),I(btnWidth,20,140),I(gap,0,30),I(pad,0,40),SS(font),I(fontSize,8,28),I(bold,0,1),I(labels,0,1),I(labelWidth,60,400),I(combine,0,1),I(indicator,0,3),I(previews,0,1),
- I(clock24,0,1),I(seconds,0,1),I(showDate,0,1),I(showDay,0,1),SS(dateFormat),I(startIcon,0,3),SS(startImage),SS(repo),I(autoUpdate,0,1),I(panelMatch,0,1),CC(panelBg),CC(panelFg),I(panelOpacity,15,100),I(panelRadius,0,40),I(panelBorder,0,1),I(glyph,50,250),I(hoverZoom,0,60),I(hideDelay,0,5000),I(animSpeed,25,400),I(markerW,2,60),I(markerH,1,12),I(tooltips,0,1),I(stack,0,1),SS(timeFormat),I(batteryText,0,1),I(volumeText,0,1),I(volumeStep,1,20),I(reserve,0,1),I(autohide,0,1),I(hideFullscreen,0,1),I(animate,0,1)};
+ I(clock24,0,1),I(seconds,0,1),I(showDate,0,1),I(showDay,0,1),SS(dateFormat),I(startIcon,0,3),SS(startImage),SS(repo),I(autoUpdate,0,1),I(panelMatch,0,1),CC(panelBg),CC(panelFg),I(panelOpacity,15,100),I(panelRadius,0,40),I(panelBorder,0,1),I(glyph,50,250),I(hoverZoom,0,60),I(hideDelay,0,5000),I(animSpeed,25,400),I(markerW,2,60),I(markerH,1,12),I(tooltips,0,1),I(stack,0,1),SS(timeFormat),I(ownStart,0,1),I(winKey,0,1),I(clockStyle,0,4),I(shelf,0,1),I(screentime,0,1),I(fahrenheit,0,1),I(weekNums,0,1),SS(town),SS(lat),SS(lon),SS(claudeStart),I(batteryText,0,1),I(volumeText,0,1),I(volumeStep,1,20),I(reserve,0,1),I(autohide,0,1),I(hideFullscreen,0,1),I(animate,0,1)};
 static vector<string> split(const string& s,char d){ vector<string> v; string t; std::stringstream ss(s); while(std::getline(ss,t,d)) v.push_back(t); return v; }
 static bool readAll(const wstring& p,string& out){ HANDLE h=CreateFileW(p.c_str(),GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,0,0); if(h==INVALID_HANDLE_VALUE)return false; char b[4096]; DWORD n; while(ReadFile(h,b,sizeof b,&n,0)&&n) out.append(b,n); CloseHandle(h); return true; }
 bool cfgLoad(const wstring& path){ string all; return readAll(path,all)&&cfgParse(all); }
 static wstring clean(wstring s){ for(auto&c:s) if(c==L'|'||c==L'\r'||c==L'\n')c=L' '; return s; }
 bool cfgParse(const string& all){
-  if(all.find("barsmith")==string::npos) return false; bool v3=all.compare(0,22,"# barsmith settings v3")==0,v2=all.compare(0,22,"# barsmith settings v2")==0;
+  if(all.find("barsmith")==string::npos) return false; bool v4=all.compare(0,22,"# barsmith settings v4")==0,v3=v4||all.compare(0,22,"# barsmith settings v3")==0,v2=all.compare(0,22,"# barsmith settings v2")==0;
   Config keep=cfg; bool gotZone=false; vector<Pin> pins; vector<Group> G(3); vector<string> seen; keep.items.clear(); keep.customs.clear();
   auto ids=[&](const string& v){ vector<string> o; for(auto&w:split(v,',')) if(!w.empty()&&std::find(seen.begin(),seen.end(),w)==seen.end()){ o.push_back(w); seen.push_back(w);} return o; };
   for(string ln:split(all,'\n')){
@@ -92,10 +99,11 @@ bool cfgParse(const string& all){
     if(!keep.radius)keep.radius=fresh.radius; if(!keep.marginX)keep.marginX=fresh.marginX; if(!keep.marginY)keep.marginY=fresh.marginY; if(keep.height==48)keep.height=fresh.height; if(keep.iconSize==24)keep.iconSize=fresh.iconSize; if(keep.btnWidth==44)keep.btnWidth=fresh.btnWidth; keep.btnRadius=std::max(keep.btnRadius,10); if(keep.gap==2)keep.gap=3;
     if(keep.bg==0xF51C1C1C||keep.bg==0xF5EEF1F5){ keep.bg=fresh.bg; keep.border=fresh.border; keep.fg=fresh.fg; keep.hover=fresh.hover; keep.active=fresh.active; keep.idle=fresh.idle; }
     for(auto&g:keep.groups){ bool st=std::find(g.ids.begin(),g.ids.end(),"start")!=g.ids.end(); if(st)g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),"search"),g.ids.end()); g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),"desktop"),g.ids.end()); } }
+  if(!v4&&gotZone){ auto has=[&](const char* i){ for(auto&g:keep.groups)for(auto&x:g.ids)if(x==i)return true; return false; }; for(auto i:{"nowplaying","weather"}) if(!has(i))keep.groups[0].ids.push_back(i); }   // show off two of the new widgets once
   cfg=keep; return true;
 }
 string cfgText(bool pins){
-  string o="# barsmith settings v3 - you can edit this by hand; colours are #AARRGGBB (AA = opacity)\r\n"; char b[96];
+  string o="# barsmith settings v4 - you can edit this by hand; colours are #AARRGGBB (AA = opacity)\r\n"; char b[96];
   for(auto&f:F){ o+=f.k; o+="="; if(f.i)o+=std::to_string(cfg.*f.i); else if(f.c){ snprintf(b,96,"#%08X",cfg.*f.c); o+=b; } else o+=narrow(clean(cfg.*f.s)); o+="\r\n"; }
   for(auto&c:cfg.customs) o+="custom="+c.id+"|"+std::to_string(c.type)+"|"+narrow(clean(c.label))+"|"+narrow(clean(c.target))+"\r\n";
   for(auto&i:cfg.items){ auto&s=i.second; snprintf(b,96,"|%08X|%08X|%d|%d|",s.fg,s.bg,s.size,s.extra); o+="item="+i.first+b+narrow(clean(s.icon))+"|"+narrow(clean(s.label))+"\r\n"; }

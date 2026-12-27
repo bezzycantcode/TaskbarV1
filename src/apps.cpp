@@ -89,6 +89,7 @@ static void iconThread(){
   CoInitializeEx(0,COINIT_APARTMENTTHREADED);
   for(;;){ Job j; { std::unique_lock<std::mutex> l(mx); cv.wait(l,[]{return !jobs.empty();}); j=jobs.front(); jobs.pop_front(); }
     PixP p; wstring b=lower(baseName(j.exe)); bool host=b==L"javaw"||b==L"java"||b==L"python"||b==L"pythonw"||b==L"applicationframehost"||b==L"mmc"||b==L"rundll32";
+    if(!j.exe.empty()&&j.exe[0]==L'*'){ SHFILEINFOW fi={}; if(SHGetFileInfoW(j.exe.c_str()+1,FILE_ATTRIBUTE_NORMAL,&fi,sizeof fi,SHGFI_ICON|SHGFI_LARGEICON|SHGFI_USEFILEATTRIBUTES)&&fi.hIcon){ p=gfx::fromHICON(fi.hIcon,32); DestroyIcon(fi.hIcon); } { std::lock_guard<std::mutex> l(mx); done.push_back({j.app,p,j.px}); } PostMessageW(gBar,WM_ICONS,0,0); continue; }
     bool pkg=j.aumid.find(L'!')!=wstring::npos; if(pkg){ p=packageIcon(j.aumid,j.px); if(!p&&!host&&!j.exe.empty())p=exeIcon(j.exe,j.px); if(!p){ p=shellIcon(L"shell:AppsFolder\\"+j.aumid,j.px); removePlate(p); } }
     if(!p&&j.launch.size()>4&&j.launch!=j.exe&&j.launch.compare(0,6,L"shell:")) p=shellIcon(j.launch,j.px);
     if(!p&&j.aumid.find(L'\\')==wstring::npos&&!j.aumid.empty()) p=shellIcon(L"shell:AppsFolder\\"+j.aumid,j.px);
@@ -100,6 +101,7 @@ static void iconThread(){
 }
 void requestIcon(const AppP& a,int px){ if(a->iconPx==px)return; a->iconPx=px; static bool st=false; if(!st){ st=true; std::thread(iconThread).detach(); } { std::lock_guard<std::mutex> l(mx); jobs.push_back({a,a->aumid,a->exe,a->launch,a->wins.empty()?0:a->wins[0],px}); } cv.notify_one(); }
 bool drainIcons(){ std::lock_guard<std::mutex> l(mx); bool any=!done.empty(); for(auto&d:done) if(d.pix&&d.app->iconPx==d.px)d.app->icon=d.pix; done.clear(); return any; }
+PixP pathIcon(const wstring& path,const wstring& name,int px){ if(path.empty())return 0; static std::map<wstring,AppP> m; wstring k=path; size_t d=path.rfind(L'.'),b=path.rfind(L'\\'); bool app=path.compare(0,6,L"shell:")==0,exe=false; if(!app){ wstring e=d!=wstring::npos&&(b==wstring::npos||d>b)?lower(path.substr(d)):L""; exe=e==L".exe"||e==L".lnk"; if(!exe)k=L"*"+(e.empty()?L".file":e); } k+=L"|"+std::to_wstring(px); if(m.size()>900)m.clear(); auto&q=m[k]; if(!q){ q=std::make_shared<App>(); q->name=name; if(app)q->aumid=path.substr(path.find_last_of(L'\\')+1); else q->exe=exe?path:k.substr(0,k.find(L'|')); } requestIcon(q,px); return q->icon; }
 // ---- pins ----
 static Pin readLnk(const wstring& path){
   Pin p; p.launch=path; p.name=baseName(path); IShellLinkW* l=0; CoCreateInstance(CLSID_ShellLink,0,CLSCTX_INPROC_SERVER,__uuidof(IShellLinkW),(void**)&l); if(!l)return p;

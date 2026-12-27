@@ -1,0 +1,16 @@
+// A short-term shelf for things you copy, including screenshots. Kept in memory only: it empties when Barsmith closes.
+#include "extras.h"
+namespace shelf {
+vector<Item> items; static bool mine=false; static unsigned nextId=1;
+static PixP shrink(const PixP& p,int mx){ if(!p||(p->w<=mx&&p->h<=mx))return p; float k=(float)mx/std::max(p->w,p->h); auto o=std::make_shared<Pix>(); o->w=std::max(1,(int)(p->w*k)); o->h=std::max(1,(int)(p->h*k)); o->px.resize(o->w*o->h); for(int y=0;y<o->h;y++)for(int x=0;x<o->w;x++){ int x0=x*p->w/o->w,x1=std::max(x0+1,(x+1)*p->w/o->w),y0=y*p->h/o->h,y1=std::max(y0+1,(y+1)*p->h/o->h); unsigned r=0,g=0,b=0,n=0; for(int v=y0;v<y1;v+=std::max(1,(y1-y0)/4))for(int u=x0;u<x1;u+=std::max(1,(x1-x0)/4)){ unsigned c=p->px[v*p->w+u]; r+=c>>16&255; g+=c>>8&255; b+=c&255; n++; } o->px[y*o->w+x]=0xFF000000|(r/n<<16)|(g/n<<8)|(b/n); } return o; }
+static void trim(){ int pics=0,texts=0; for(size_t i=0;i<items.size();){ int& n=items[i].image?pics:texts; if(++n>(items[i].image?9:40))items.erase(items.begin()+i); else i++; } }
+void onClipboard(){
+  if(mine){ mine=false; return; } if(!cfg.shelf)return; static UINT ex=RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing"),hi=RegisterClipboardFormatW(L"CanIncludeInClipboardHistory"),ig=RegisterClipboardFormatW(L"Clipboard Viewer Ignore"); if(IsClipboardFormatAvailable(ex)||IsClipboardFormatAvailable(ig))return;  // password managers mark their copies like this
+  bool open=false; for(int i=0;i<5&&!(open=OpenClipboard(gBar));i++)Sleep(8); if(!open)return; bool ok=true; if(IsClipboardFormatAvailable(hi)){ HANDLE h=GetClipboardData(hi); if(h){ auto p=(DWORD*)GlobalLock(h); if(p){ ok=*p!=0; GlobalUnlock(h);} } }
+  Item it; if(ok&&IsClipboardFormatAvailable(CF_UNICODETEXT)){ HANDLE h=GetClipboardData(CF_UNICODETEXT); if(h){ auto t=(const wchar_t*)GlobalLock(h); if(t){ size_t n=wcsnlen(t,GlobalSize(h)/2); if(n<=200000)it.text.assign(t,n); GlobalUnlock(h);} } }
+  else if(ok&&IsClipboardFormatAvailable(CF_DIB)){ HANDLE h=GetClipboardData(CF_DIB); SIZE_T n=h?GlobalSize(h):0; if(n&&n<60u<<20){ auto p=(const char*)GlobalLock(h); if(p){ it.dib.assign(p,n); GlobalUnlock(h);} } HBITMAP b=(HBITMAP)GetClipboardData(CF_BITMAP); PixP x=b?gfx::fromHBITMAP(b):0; if(x&&!it.dib.empty()){ it.w=x->w; it.h=x->h; it.thumb=shrink(x,240); it.image=true; } }
+  CloseClipboard(); if(!it.image&&it.text.find_first_not_of(L" \t\r\n")==wstring::npos)return;
+  for(size_t i=0;i<items.size();i++) if(items[i].image==it.image&&items[i].text==it.text&&items[i].dib==it.dib){ items.erase(items.begin()+i); break; } it.id=nextId++; GetLocalTime(&it.at); items.insert(items.begin(),it); trim(); popRedraw(); barInvalidate(); }
+void use(unsigned id){ for(auto&i:items)if(i.id==id){ if(!OpenClipboard(gBar))return; EmptyClipboard(); const void* d=i.image?(const void*)i.dib.data():i.text.c_str(); size_t n=i.image?i.dib.size():(i.text.size()+1)*2; HGLOBAL g=GlobalAlloc(GMEM_MOVEABLE,n); bool ok=false; if(g){ memcpy(GlobalLock(g),d,n); GlobalUnlock(g); ok=SetClipboardData(i.image?CF_DIB:CF_UNICODETEXT,g)!=0; if(!ok)GlobalFree(g); } mine=true; CloseClipboard(); return; } }
+void drop(unsigned id){ items.erase(std::remove_if(items.begin(),items.end(),[&](const Item&i){return i.id==id;}),items.end()); barInvalidate(); } void clear(){ items.clear(); barInvalidate(); }
+}

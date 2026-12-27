@@ -23,7 +23,7 @@ static void read(){
     if(!e&&l){ for(DWORD i=0;i<l->dwNumberOfItems;i++){ auto&a=l->Network[i]; Net t; t.ssid=ssidOf(a.dot11Ssid); if(t.ssid.empty())continue; t.profile=a.strProfileName; t.q=a.wlanSignalQuality; t.secure=a.bSecurityEnabled; t.on=a.dwFlags&WLAN_AVAILABLE_NETWORK_CONNECTED; t.auth=a.dot11DefaultAuthAlgorithm; bool dup=false; for(auto&x:n.list) if(x.ssid==t.ssid){ dup=true; x.on|=t.on; x.q=std::max(x.q,t.q); if(x.profile.empty())x.profile=t.profile; } if(!dup)n.list.push_back(t); } WlanFreeMemory(l); }
     std::sort(n.list.begin(),n.list.end(),[](const Net&a,const Net&b){ if(a.on!=b.on)return a.on; bool x=!a.profile.empty(),y=!b.profile.empty(); if(x!=y)return x; return a.q>b.q; }); }
 #ifdef BARSMITH_DEMO
-  n.has=n.radio=true; n.denied=false; n.list={{L"Home",L"Home",92,true,true,7},{L"Cafe Guest",L"Cafe Guest",61,false,false,1},{L"Neighbour 5G",L"",48,true,false,9},{L"Hillcrest Free WiFi",L"",22,false,false,1}};
+  n.has=n.radio=true; n.denied=false; n.list={{L"Home",L"Home",92,true,true,7},{L"Guest",L"Guest",61,false,false,1},{L"Neighbour 5G",L"",48,true,false,9},{L"Free WiFi",L"",22,false,false,1}};
 #endif
   std::lock_guard<std::mutex> l(mx); n.msg=st.msg; st=n; }
 static void job(std::function<void()> f){ jobs++; std::thread([f]{ f(); read(); jobs--; popRedraw(); }).detach(); }
@@ -74,5 +74,14 @@ int brightness(){
 #endif
   HANDLE h=lcd(); if(h==INVALID_HANDLE_VALUE)return -1; Br b={}; DWORD n=0; bool ok=DeviceIoControl(h,0x230498,0,0,&b,sizeof b,&n,0)&&n; CloseHandle(h); if(!ok)return -1; int v=b.policy==2?b.dc:b.policy==1?b.ac:std::max(b.ac,b.dc); return v>100?-1:v; }
 void setBrightness(int v){ HANDLE h=lcd(); if(h==INVALID_HANDLE_VALUE)return; Br b={3,(BYTE)v,(BYTE)v}; DWORD n; DeviceIoControl(h,0x23049C,&b,sizeof b,0,0,&n,0); CloseHandle(h); }
+// Brightness runs on its own thread because Windows can take a moment to answer.
+static std::atomic<int> lvl{-2},goal{-1}; static HANDLE wake;
+static DWORD WINAPI lvlRun(void*){ CoInitializeEx(0,COINIT_MULTITHREADED); for(;;){ WaitForSingleObject(wake,INFINITE); int g=goal.exchange(-1);
+#ifdef BARSMITH_DEMO
+    lvl=g>=0?g:lvl<0?70:lvl.load(); popRedraw(); continue;
+#endif
+    if(g>=0){ if(!wmiSetBrightness(g))setBrightness(g); } else { int v=wmiBrightness(); if(v<0)v=brightness(); lvl=v; popRedraw(); barInvalidate(); } } }
+void refreshLevel(){ if(!wake){ wake=CreateEventW(0,FALSE,FALSE,0); HANDLE t=CreateThread(0,0,lvlRun,0,0,0); if(t)CloseHandle(t); } SetEvent(wake); }
+int level(){ if(lvl==-2){ lvl=-1; refreshLevel(); } return lvl; } void want(int v){ if(lvl<0)return; v=std::max(1,std::min(100,v)); lvl=v; goal=v; refreshLevel(); }
 int minutesLeft(){ SYSTEM_POWER_STATUS p; return GetSystemPowerStatus(&p)&&p.ACLineStatus!=1&&p.BatteryLifeTime!=(DWORD)-1?p.BatteryLifeTime/60:-1; }
 }

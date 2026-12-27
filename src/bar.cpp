@@ -1,6 +1,8 @@
 // The taskbar itself.
 #include "app.h"
+#include "extras.h"
 #include <atomic>
+int claudeLeft();
 HWND gBar;
 static Canvas cv; static float S=1; static bool dirty=true, inside=false, fullscreen=false, tracking=false; static bool registered=false;
 struct Item{ string id; string kind,owner; RectF r; AppP app; HWND win=0; };
@@ -40,6 +42,9 @@ static wstring fmtDate(){ SYSTEMTIME t; GetLocalTime(&t); wchar_t b[96]=L""; if(
 static int wt(){ return cfg.bold?700:400; }
 static bool twoLine(){ return cfg.stack&&H()>=cfg.fontSize*2.5f+4; }
 static wstring clockOne(){ return fmtTime()+(cfg.showDate?L"   "+fmtDate():L""); }
+static wstring fmtDay(){ if(!cfg.dateFormat.empty())return fmtDate(); SYSTEMTIME t; GetLocalTime(&t); wchar_t b[64]=L""; GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,L"d MMM",b,64,0); return b; }
+static wstring fmtWk(){ SYSTEMTIME t; GetLocalTime(&t); wchar_t b[64]=L""; GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,L"dddd",b,64,0); return b; }
+static wstring shortDur(int s){ int m=s/60; return m<60?std::to_wstring(m)+L"m":std::to_wstring(m/60)+L"h "+std::to_wstring(m%60)+L"m"; }
 static wstring pct(int v){ return std::to_wstring(v)+L"%"; }
 
 static bool ease(float& v,float t,float tau=.055f){ if(!cfg.animate){ v=t; return false; } float d=t-v; if(fabsf(d)<.01f){ v=t; return false; } v+=d*(float)(1-exp(-dt*cfg.animSpeed/100/tau)); return true; }
@@ -49,7 +54,10 @@ static float baseW(const string& id){
   if(id=="volume") return 36+(cfg.volumeText?textW(L"100%"):0);
   if(id=="battery"){ if(shell::st.bat<0) return 0; return 38+(cfg.batteryText?textW(L"100%")+2:0); }
   if(id=="sysmon") return 78;
-  if(id=="clock"){ float w= cfg.showDate&&twoLine()?std::max(textW(fmtTime()),textW(fmtDate())):textW(clockOne()); return ceilf(w/4)*4+20; }
+  if(id=="weather"){ auto w=weather::get(); return w.ok?40+textW(L"-00\u00b0"):38; } if(id=="notifications"||id=="shelf"||id=="brightness")return 36; if(id=="claude")return claudeLeft()?34+textW(L"4h 59m"):36; if(id=="screentime")return 36+(cfg.screentime?textW(L"10h 59m"):0);
+  if(id=="nowplaying"){ auto n=media::get(); if(!n.on)return 38; return 46+std::max(60.f,std::min(150.f,std::max(gfx::measure(n.title,cfg.fontSize,600,cfg.font),textW(n.artist))))+34; }
+  if(id=="clock"&&cfg.clockStyle!=1&&cfg.clockStyle!=2){ float b=cfg.fontSize*1.75f; if(cfg.clockStyle==0)return ceilf(gfx::measure(fmtTime(),b,700,cfg.font)/4)*4+20+(cfg.showDate?21+std::max(gfx::measure(fmtWk(),cfg.fontSize*.95f,700,cfg.font),gfx::measure(fmtDay(),cfg.fontSize*.95f,400,cfg.font)):0); if(cfg.clockStyle==3)return 46+std::max(gfx::measure(fmtTime(),cfg.fontSize*1.15f,700,cfg.font),cfg.showDate?textW(fmtDay()):0)+12; return 52+gfx::measure(fmtTime(),cfg.fontSize*1.5f,700,cfg.font)+10; }
+  if(id=="clock"){ float w= cfg.showDate&&cfg.clockStyle==1&&twoLine()?std::max(textW(fmtTime()),textW(fmtDate())):textW(clockOne()); return ceilf(w/4)*4+20; }
   if(auto c=customOf(id)) return c->type==0?(c->label.empty()||styleOf(id).icon.size()?cfg.btnWidth:textW(c->label)+24):c->type==1?textW(c->label)+18:c->type==2?13:24;
   return 0; }
 static float scaleOf(const string& id){ return cfg.glyph/100.f*styleOf(id).size/100.f; }
@@ -109,7 +117,7 @@ static bool drawItem(Item& i,float dx,bool lifted){
     return anim; }
   // everything else is drawn at its natural size and then scaled
   float k=i.owner=="clock"?st.size/100.f:scaleOf(i.owner),b=i.owner=="media"?30:baseW(i.owner),lw=st.label.empty()||i.owner=="media"?0:textW(st.label)+8; float ox=r.left+((r.right-r.left)-b*k-lw)/2+b*k/2; if(lw)gfx::text(st.label,RC(ox+b*k/2-4,r.top,lw+4,r.bottom-r.top),fs,fg,gfx::L,wt(),cfg.font);
-  float zk=k*(i.kind=="clock"||i.kind=="sysmon"||(cu&&cu->type==1)?1:hz); float hh=(r.bottom-r.top)/k; cx=ox; r=RC(cx-b/2,cy-hh/2,b,hh); PixP own=st.icon.empty()?0:picture(st.icon); if(own){ fitImage(own,cx,cy,std::min(cfg.iconSize*zk*(i.kind=="start"||cu?1.f:.8f),H()-6)); return anim; }
+  float zk=k*(i.kind=="clock"||i.kind=="nowplaying"||i.kind=="sysmon"||(cu&&cu->type==1)?1:hz); float hh=(r.bottom-r.top)/k; cx=ox; r=RC(cx-b/2,cy-hh/2,b,hh); PixP own=st.icon.empty()?0:picture(st.icon); if(own){ fitImage(own,cx,cy,std::min(cfg.iconSize*zk*(i.kind=="start"||cu?1.f:.8f),H()-6)); return anim; }
   gfx::zoom(cx,cy,zk); Col acc=cfg.accent; if(st.fg&&i.kind=="start")cfg.accent=st.fg;
   if(i.kind=="start")icoStart(r,fg); else if(i.kind=="search")icoSearch(cx,cy,fg); else if(i.kind=="taskview")icoTask(cx,cy-1,fg); else if(i.kind=="tray")icoChev(cx,cy,fg); else if(i.kind=="network")icoWifi(cx,cy,fg); else if(i.kind=="settings")icoGear(cx,cy,fg);
   else if(i.kind=="volume"){ icoVol(r.left+18,cy,fg); if(cfg.volumeText) gfx::text(pct((int)roundf(shell::st.vol*100)),RectF{r.left+31,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
@@ -117,7 +125,17 @@ static bool drawItem(Item& i,float dx,bool lifted){
   else if(i.kind=="sysmon"){ auto row=[&](float yy,const wchar_t* n,int v){ gfx::text(n,RC(r.left+8,yy-7,26,14),9,alpha(fg,.75f),gfx::L,600); RectF t=RC(r.left+34,yy-2,36,4); gfx::fill(t,2,alpha(fg,.2f)); t.right=t.left+std::max(4.f,36*v/100.f); gfx::fill(t,2,v>85?0xFFE5484D:cfg.accent); }; row(cy-7,L"CPU",shell::st.cpu); row(cy+7,L"RAM",shell::st.ram); }
   else if(i.kind=="mprev"||i.kind=="mnext"){ float d=i.kind=="mnext"?1:-1; gfx::poly({{cx-4*d,cy-5},{cx+3*d,cy},{cx-4*d,cy+5}},fg,true); gfx::line(cx+5*d,cy-4.3f,cx+5*d,cy+4.3f,fg,1.6f); }
   else if(i.kind=="mplay"){ gfx::poly({{cx-7,cy-5},{cx,cy},{cx-7,cy+5}},fg,true); gfx::line(cx+3,cy-4.3f,cx+3,cy+4.3f,fg,1.9f); gfx::line(cx+7,cy-4.3f,cx+7,cy+4.3f,fg,1.9f); }
-  else if(i.kind=="clock"){ if(cfg.showDate&&twoLine()){ float l=fs*1.36f; gfx::text(fmtTime(),RC(r.left+6,cy-l,b-12,l),fs,fg,gfx::C,cfg.bold?700:600,cfg.font); gfx::text(fmtDate(),RC(r.left+6,cy,b-12,l),fs,alpha(fg,.78f),gfx::C,wt(),cfg.font);} else gfx::text(clockOne(),r,fs,fg,gfx::C,wt(),cfg.font); }
+  else if(i.kind=="clock"&&cfg.clockStyle==0){ float big=fs*1.75f,tw=gfx::measure(fmtTime(),big,700,cfg.font); gfx::text(fmtTime(),RC(r.left+10,cy-big,tw+6,big*2),big,fg,gfx::L,700,cfg.font); if(cfg.showDate){ float x=r.left+10+tw+10; gfx::fill(RC(x,cy-fs*1.15f,2,fs*2.3f),1,cfg.accent); float l=fs*1.3f; gfx::text(fmtWk(),RC(x+10,cy-l,130,l),fs*.95f,fg,gfx::L,700,cfg.font); gfx::text(fmtDay(),RC(x+10,cy,130,l),fs*.95f,alpha(fg,.72f),gfx::L,400,cfg.font); } }
+  else if(i.kind=="clock"&&cfg.clockStyle==3){ SYSTEMTIME t; GetLocalTime(&t); float x=r.left+22,R=13; gfx::circle(x,cy,R,alpha(fg,.14f),true); gfx::circle(x,cy,R,alpha(fg,.5f),false,1.3f); float m=(t.wMinute*6-90)*.01745f,hh=((t.wHour%12+t.wMinute/60.f)*30-90)*.01745f; gfx::line(x,cy,x+6.5f*cosf(hh),cy+6.5f*sinf(hh),fg,2.2f); gfx::line(x,cy,x+9.8f*cosf(m),cy+9.8f*sinf(m),cfg.accent,1.7f); float l=fs*1.35f; if(cfg.showDate){ gfx::text(fmtTime(),RC(r.left+43,cy-l,150,l),fs*1.15f,fg,gfx::L,700,cfg.font); gfx::text(fmtDay(),RC(r.left+43,cy,150,l),fs,alpha(fg,.72f),gfx::L,wt(),cfg.font); } else gfx::text(fmtTime(),RC(r.left+43,cy-l,150,l*2),fs*1.15f,fg,gfx::L,700,cfg.font); }
+  else if(i.kind=="clock"&&cfg.clockStyle==4){ SYSTEMTIME t; GetLocalTime(&t); wchar_t b[32]=L""; GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,L"MMM",b,32,0); wstring mo=b; CharUpperBuffW(&mo[0],mo.size()); RectF q=RC(r.left+8,cy-17,34,34); gfx::fill(q,8,0xFFF7F8FA); gfx::clip(RC(q.left,q.top,34,12)); gfx::fill(RC(q.left,q.top,34,26),8,0xFFE5484D); gfx::unclip(); gfx::text(mo,RC(q.left,q.top,34,12),8,0xFFFFFFFF,gfx::C,700); gfx::text(std::to_wstring(t.wDay),RC(q.left,q.top+11,34,22),16,0xFF1B1D22,gfx::C,700); gfx::text(fmtTime(),RC(r.left+52,cy-18,150,36),fs*1.5f,fg,gfx::L,700,cfg.font); }
+  else if(i.kind=="weather"){ auto w=weather::get(); weather::icon(w.ok?w.code:2,w.ok?w.day:true,r.left+19,cy,11.5f); if(w.ok)gfx::text(std::to_wstring((int)roundf(w.temp))+L"\u00b0",RectF{r.left+36,r.top,r.right+6,r.bottom},fs*1.08f,fg,gfx::L,600,cfg.font); }
+  else if(i.kind=="notifications"){ gfx::poly({{cx-7,cy+4},{cx-5.2f,cy+1.5f},{cx-5.2f,cy-2},{cx-3.6f,cy-5.6f},{cx,cy-7.2f},{cx+3.6f,cy-5.6f},{cx+5.2f,cy-2},{cx+5.2f,cy+1.5f},{cx+7,cy+4},{cx-7,cy+4}},fg,false,1.6f); gfx::arc(cx,cy+5,2.4f,10,170,fg,1.6f); int n=notif::unread(); if(n){ wstring t=n>9?L"9+":std::to_wstring(n); float bw=n>9?18:14; gfx::fill(RC(cx+1,cy-12,bw,14),7,0xFFE5484D); gfx::text(t,RC(cx+1,cy-12,bw,14),9,0xFFFFFFFF,gfx::C,700); } }
+  else if(i.kind=="shelf"){ gfx::stroke(RC(cx-6.5f,cy-6,13,14),3,fg,1.6f); gfx::fill(RC(cx-3.5f,cy-8.5f,7,4.5f),1.8f,fg); gfx::line(cx-3,cy,cx+3,cy,fg,1.4f); gfx::line(cx-3,cy+3.5f,cx+1.5f,cy+3.5f,fg,1.4f); }
+  else if(i.kind=="brightness"){ gfx::circle(cx,cy,3.8f,fg,false,1.6f); for(int q=0;q<8;q++){ float a=q*.7854f; gfx::line(cx+6.4f*cosf(a),cy+6.4f*sinf(a),cx+8.4f*cosf(a),cy+8.4f*sinf(a),fg,1.6f); } }
+  else if(i.kind=="screentime"){ float x=r.left+18; gfx::circle(x,cy,7.5f,alpha(fg,.3f),false,2.2f); float g=std::min(1.f,screentime::today()/28800.f); if(g>.01f)gfx::arc(x,cy,7.5f,-90,-90+359.f*g,cfg.accent,2.2f); gfx::line(x,cy-3.5f,x,cy,fg,1.6f); gfx::line(x,cy,x+2.6f,cy+1.6f,fg,1.6f); if(cfg.screentime)gfx::text(shortDur(screentime::today()),RectF{r.left+32,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
+  else if(i.kind=="claude"){ int l=claudeLeft(); float x=l?r.left+17:cx; gfx::arc(x,cy+2,7.5f,160,380,alpha(fg,.3f),2.4f); if(l)gfx::arc(x,cy+2,7.5f,160,160+220*(1-l/18000.f)+1,cfg.accent,2.4f); float a=(160+220*(l?1-l/18000.f:.35f))*.01745f; gfx::line(x,cy+2,x+5*cosf(a),cy+2+5*sinf(a),fg,1.7f); if(l)gfx::text(shortDur(l),RectF{r.left+31,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
+  else if(i.kind=="nowplaying"){ auto n=media::get(); float z=std::min(34.f,hh-6); if(!n.on){ gfx::circle(cx-4,cy+5,2.6f,fg,true); gfx::circle(cx+5,cy+3,2.6f,fg,true); gfx::line(cx-1.7f,cy+5,cx-1.7f,cy-5,fg,1.5f); gfx::line(cx+7.3f,cy+3,cx+7.3f,cy-7,fg,1.5f); gfx::line(cx-1.7f,cy-5,cx+7.3f,cy-7,fg,2); } else { RectF q=RC(r.left+6,cy-z/2,z,z); if(n.cover)gfx::imageRound(n.cover,q,7); else gfx::fill(q,7,alpha(fg,.18f)); float tx=q.right+8,tw=r.right-36-tx,l=fs*1.32f; gfx::text(n.title,RC(tx,cy-l,tw,l),fs,fg,gfx::L,600,cfg.font); gfx::text(n.artist,RC(tx,cy,tw,l),fs*.94f,alpha(fg,.72f),gfx::L,400,cfg.font); float px=r.right-19; gfx::circle(px,cy,12,alpha(fg,.14f),true); if(n.playing){ gfx::fill(RC(px-4,cy-4.5f,2.8f,9),1,fg); gfx::fill(RC(px+1.2f,cy-4.5f,2.8f,9),1,fg); } else gfx::poly({{px-3,cy-5},{px+5,cy},{px-3,cy+5}},fg,true); } }
+  else if(i.kind=="clock"){ if(cfg.showDate&&cfg.clockStyle==1&&twoLine()){ float l=fs*1.36f; gfx::text(fmtTime(),RC(r.left+6,cy-l,b-12,l),fs,fg,gfx::C,cfg.bold?700:600,cfg.font); gfx::text(fmtDate(),RC(r.left+6,cy,b-12,l),fs,alpha(fg,.78f),gfx::C,wt(),cfg.font);} else gfx::text(clockOne(),r,fs,fg,gfx::C,wt(),cfg.font); }
   else if(cu){ if(cu->label.empty()){ gfx::stroke(RC(cx-8,cy-8,16,16),5,fg,1.5f); gfx::line(cx-3,cy+3,cx+3,cy-3,fg,1.5f); gfx::line(cx-1.5f,cy-3,cx+3,cy-3,fg,1.5f); gfx::line(cx+3,cy+1.5f,cx+3,cy-3,fg,1.5f); } else gfx::text(cu->label,r,fs,fg,gfx::C,wt(),cfg.font); }
   cfg.accent=acc; gfx::offset(0,0); return anim; }
 static bool draw(){
@@ -161,7 +179,7 @@ static POINT anchorOf(const Item& i){ int e=stripH()-(int)(cfg.edge?0:0); return
 static wstring tipOf(const Item& i){ auto&s=shell::st;
   if(i.app)return i.win?winTitle(i.win):i.app->name; if(i.kind=="start")return L"Start"; if(i.kind=="search")return L"Search"; if(i.kind=="taskview")return L"Task view"; if(i.kind=="tray")return L"Show hidden icons"; if(i.kind=="settings")return L"Barsmith settings"; if(auto c=customOf(i.id))return c->type==0?(c->label.empty()?c->target:c->label):L""; if(i.kind=="desktop")return L"Show desktop";
   if(i.kind=="network")return s.wifi>=0?s.ssid+L"  "+pct(s.wifi):s.net?L"Connected":L"No internet"; if(i.kind=="volume")return !s.audio?L"No audio device":s.muted?L"Muted":L"Volume "+pct((int)roundf(s.vol*100)); if(i.kind=="battery")return pct(s.bat)+(s.charging?L", plugged in":L" remaining"); if(i.kind=="sysmon")return L"Processor "+pct(s.cpu)+L", memory "+pct(s.ram);
-  if(i.kind=="clock"){ wchar_t b[120]; SYSTEMTIME t; GetLocalTime(&t); GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,DATE_LONGDATE,&t,0,b,120,0); return b; } if(i.kind=="mprev")return L"Previous"; if(i.kind=="mnext")return L"Next"; if(i.kind=="mplay")return L"Play / pause"; return L""; }
+  if(i.kind=="clock"){ wchar_t b[120]; SYSTEMTIME t; GetLocalTime(&t); GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,DATE_LONGDATE,&t,0,b,120,0); return b; } if(i.kind=="weather"){ auto w=weather::get(); return w.ok?cfg.town+L": "+weather::words(w.code):L"Weather"; } if(i.kind=="notifications")return L"Notifications"; if(i.kind=="shelf")return L"Shelf"; if(i.kind=="brightness"){ int b=power::level(); return b<0?L"Brightness":L"Brightness "+pct(b); } if(i.kind=="screentime")return L"Screen time today"; if(i.kind=="claude")return L"Claude limit"; if(i.kind=="nowplaying"){ auto n=media::get(); return n.on?n.title+L" \u2013 "+n.artist:L"Nothing playing"; } if(i.kind=="mprev")return L"Previous"; if(i.kind=="mnext")return L"Next"; if(i.kind=="mplay")return L"Play / pause"; return L""; }
 static void hoverTick(){ if(hotId.empty()||hotShown||dragging||!downId.empty()||popIsMenu())return; if(GetTickCount()-hotAt<(DWORD)(popOpen()?120:420))return; hotShown=true; for(auto&i:its) if(i.id==hotId){ if(i.app&&!i.app->wins.empty()&&cfg.previews) popPreview(i.app,anchorOf(i)); else if(cfg.tooltips){ wstring t=tipOf(i); if(!t.empty())popTip(t,anchorOf(i)); } break; } }
 static void setHot(const string& id){ if(id==hotId)return; hotId=id; hotAt=GetTickCount(); hotShown=false; barInvalidate(); }
 static void barMenu(POINT a){ popMenu({{L"Barsmith settings",[]{openSettings();}},{L"Task Manager",[]{ShellExecuteW(0,0,L"taskmgr.exe",0,0,SW_SHOW);}},{L"Show desktop",[]{shell::combo({VK_LWIN,'D'});}},{L"",0,true},{L"Exit and bring back Windows taskbar",[]{quitApp();}}},a); }
@@ -170,10 +188,11 @@ static void click(const Item& i,float x,float y){
   popClose(); hotShown=true; string k=i.kind;
   if(i.app){ AppP a=i.app; a->flash=false; if(GetKeyState(VK_SHIFT)<0||a->wins.empty()){ launchApp(a); return; } HWND t=i.win?i.win:a->wins.size()==1?a->wins[0]:0;
     if(t){ if(t==fgWin&&!IsIconic(t)) ShowWindowAsync(t,SW_MINIMIZE); else activateWin(t); } else popPreview(a,anchorOf(i)); return; }
-  if(auto c=customOf(i.id)){ if(!c->target.empty())runTarget(c->target); else if(c->type==0)openSettings(3,i.id); return; }
-  if(k=="start")shell::combo({VK_LWIN}); else if(k=="search")shell::combo({VK_LWIN,'S'}); else if(k=="taskview")shell::combo({VK_LWIN,VK_TAB}); else if(k=="desktop")shell::combo({VK_LWIN,'D'});
-  else if(k=="network"||k=="volume"||k=="battery"||k=="sysmon")popPanel(k,anchorOf(i));
-  else if(k=="clock"){ bool date=cfg.showDate&&(twoLine()?y>(i.r.top+i.r.bottom)/2:x>(i.r.left+i.r.right)/2); popPanel(date?"calendar":"time",anchorOf(i)); }
+  if(auto c=customOf(i.id)){ if(!c->target.empty())runTarget(c->target); else if(c->type==0)openSettings(4,i.id); return; }
+  if(k=="nowplaying"&&x>i.r.right-36*scaleOf("nowplaying")&&media::get().on){ media::toggle(); return; }
+  if(k=="start"){ if(cfg.ownStart)popPanel("start",anchorOf(i)); else shell::combo({VK_LWIN}); } else if(k=="taskview")shell::combo({VK_LWIN,VK_TAB}); else if(k=="desktop")shell::combo({VK_LWIN,'D'});
+  else if(k=="network"||k=="volume"||k=="battery"||k=="sysmon"||k=="search"||k=="nowplaying"||k=="weather"||k=="notifications"||k=="screentime"||k=="shelf"||k=="brightness"||k=="claude")popPanel(k,anchorOf(i));
+  else if(k=="clock"){ float f=(x-i.r.left)/(i.r.right-i.r.left); bool date=cfg.clockStyle==4?f<.45f:cfg.showDate&&(cfg.clockStyle==3?f>.38f&&y>(i.r.top+i.r.bottom)/2:cfg.clockStyle==1&&twoLine()?y>(i.r.top+i.r.bottom)/2:f>.55f); popPanel(date?"calendar":"time",anchorOf(i)); }
   else if(k=="tray")popTray(anchorOf(i)); else if(k=="settings")openSettings();
   else if(k=="mprev")shell::combo({VK_MEDIA_PREV_TRACK}); else if(k=="mnext")shell::combo({VK_MEDIA_NEXT_TRACK}); else if(k=="mplay")shell::combo({VK_MEDIA_PLAY_PAUSE});
 }
@@ -181,10 +200,10 @@ static void rclick(Item* i,POINT p){
   hotShown=true; if(!i){ barMenu(POINT{p.x,cfg.edge?mon.top+stripH():mon.bottom-stripH()}); return; } string own=i->owner; vector<MenuItem> m;
   if(i->app){ AppP a=i->app; HWND one=i->win; m.push_back({a->name.empty()?L"Open":a->name,[a]{launchApp(a);}}); m.push_back({L"Run as administrator",[a]{launchApp(a,true);}}); m.push_back({L"",0,true});
     m.push_back({a->pinned?L"Unpin from taskbar":L"Pin to taskbar",[a]{ a->pinned=!a->pinned; savePinsFromApps(); refreshApps(); barInvalidate(); }});
-    if(cfgWhere(own)>=0)m.push_back({L"Move back to the other apps",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); }}); m.push_back({L"Customise this button",[own]{openSettings(3,own);}});
+    if(cfgWhere(own)>=0)m.push_back({L"Move back to the other apps",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); }}); m.push_back({L"Customise this button",[own]{openSettings(4,own);}});
     if(!a->wins.empty()) m.push_back({one||a->wins.size()==1?L"Close window":L"Close all windows",[a,one]{ if(one)PostMessageW(one,WM_SYSCOMMAND,SC_CLOSE,0); else for(HWND h:a->wins)PostMessageW(h,WM_SYSCOMMAND,SC_CLOSE,0); }}); }
-  else { if(i->kind=="start")m.push_back({L"Windows power menu",[]{shell::combo({VK_LWIN,'X'});}}); if(i->kind=="volume")m.push_back({shell::st.muted?L"Unmute":L"Mute",[]{shell::toggleMute(); barInvalidate();}});
-    m.push_back({L"Customise "+itemName(own),[own]{openSettings(3,own);}}); m.push_back({L"Remove from the bar",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); settingsInvalidate(); }}); m.push_back({L"",0,true}); m.push_back({L"Barsmith settings",[]{openSettings();}}); }
+  else { if(i->kind=="start")m.push_back({L"Open the Windows Start menu",[]{shell::combo({VK_LWIN});}}); if(i->kind=="start")m.push_back({L"Windows power menu",[]{shell::combo({VK_LWIN,'X'});}}); if(i->kind=="volume")m.push_back({shell::st.muted?L"Unmute":L"Mute",[]{shell::toggleMute(); barInvalidate();}});
+    m.push_back({L"Customise "+itemName(own),[own]{openSettings(4,own);}}); m.push_back({L"Remove from the bar",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); settingsInvalidate(); }}); m.push_back({L"",0,true}); m.push_back({L"Barsmith settings",[]{openSettings();}}); }
   popMenu(m,anchorOf(*i));
 }
 static void drag(float x){ dragX=x; vector<Item> t; float w=0; for(auto&i:its)if(i.owner==dragId)w=std::max(w,i.r.right); float first=1e9; for(auto&i:its)if(i.owner==dragId)first=std::min(first,i.r.left); aim(x-grabDx+(w-first)/2); barInvalidate(); }
@@ -200,14 +219,17 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   if(m==msgHook&&msgHook){ int c=(int)w&0x7FFF; if(w==0x8006){ for(auto&a:apps)for(HWND q:a->wins)if(q==(HWND)l&&q!=fgWin){a->flash=true;barInvalidate();} } else if(c==1||c==2||c==6||c==13) SetTimer(h,5,40,0); return 0; }
   switch(m){
   case WM_APP+1: if(w)pend=false; if(dirty||w)frame(); return 0;
-  case WM_ICONS: if(drainIcons())barInvalidate(); return 0;
+  case WM_ICONS: if(drainIcons()){ barInvalidate(); popRedraw(); } return 0;
   case WM_APP+2: if(w==ABN_POSCHANGED)barInvalidate(); return 0;
   case WM_APP+9: openSettings(); return 0;
+  case WM_APP+20:{ POINT a={(mon.left+mon.right)/2,cfg.edge?mon.top+stripH():mon.bottom-stripH()}; for(auto&i:its)if(i.kind=="start")a=anchorOf(i); if(popOpen()){ popClose(); if(popJustClosed("start"))return 0; } popPanel("start",a); return 0; }
+  case WM_CLIPBOARDUPDATE: shelf::onClipboard(); return 0;
   case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
   case WM_TIMER:
     if(w==11)checkInside(); if(w==2){ shell::keepHidden(); tray::keepFirst(); hoverTick(); if(tracking||popOpen()){ POINT p; GetCursorPos(&p); RECT r; GetWindowRect(h,&r); if(!PtInRect(&r,p)&&!popContains(p)&&popOpen()&&!popIsMenu()){ static DWORD out; DWORD n=GetTickCount(); if(!out||n-out>2000)out=n; if(n-out>350){ out=0; popClose(); } } } }
     if(w==3){ static wstring last; wstring n=fmtTime()+fmtDate(); panelTick(); if(shell::pollFast()|(n!=last)){ last=n; barInvalidate(); } track(); if(refreshApps())barInvalidate(); }
     if(w==4){ tray::prune(); if(shell::pollSlow())barInvalidate(); }
+    if(w==14){ if(cfg.screentime)screentime::tick(); static int n; if(++n%30==0){ if(!cfg.lat.empty())weather::tick(); if(cfgWhere("screentime")>=0||cfgWhere("claude")>=0)barInvalidate(); } }
     if(w==13){ extern void ringTick(); ringTick(); }
     if(w==12){ SetTimer(h,12,10*60*1000,0); if(cfg.autoUpdate)update::run(true); }
     if(w==5){ KillTimer(h,5); track(); if(refreshApps())barInvalidate(); }
@@ -223,19 +245,19 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_LBUTTONUP:{ if(dragging){ dropped(); ReleaseCapture(); checkInside(); return 0; } string d=downId; downId=""; Item* i=at(x,y); if(i&&i->id==d){ Item c=*i; click(c,x,y);} barInvalidate(); return 0; }
   case WM_MBUTTONUP:{ Item* i=at(x,y); if(i&&i->app)launchApp(i->app); else if(i&&i->kind=="volume"){ shell::toggleMute(); barInvalidate(); } return 0; }
   case WM_RBUTTONUP:{ POINT p={GET_X_LPARAM(l),GET_Y_LPARAM(l)}; ClientToScreen(h,&p); Item* i=at(x,y); if(i){ Item c=*i; rclick(&c,p);} else rclick(0,p); return 0; }
-  case WM_MOUSEWHEEL:{ POINT p={GET_X_LPARAM(l),GET_Y_LPARAM(l)}; ScreenToClient(h,&p); Item* i=at(p.x/S,p.y/S); if(i&&i->kind=="volume"){ if(popIsMenu())popClose(); shell::setVolume(shell::st.vol+(GET_WHEEL_DELTA_WPARAM(w)>0?1:-1)*cfg.volumeStep/100.f); popTip(tipOf(*i),anchorOf(*i)); hotShown=true; barInvalidate(); } return 0; }
+  case WM_MOUSEWHEEL:{ POINT p={GET_X_LPARAM(l),GET_Y_LPARAM(l)}; ScreenToClient(h,&p); Item* i=at(p.x/S,p.y/S); if(i&&i->kind=="brightness"){ int b=power::level(); if(b>=0){ if(popIsMenu())popClose(); power::want(b+(GET_WHEEL_DELTA_WPARAM(w)>0?5:-5)); popTip(tipOf(*i),anchorOf(*i)); hotShown=true; } return 0; } if(i&&i->kind=="volume"){ if(popIsMenu())popClose(); shell::setVolume(shell::st.vol+(GET_WHEEL_DELTA_WPARAM(w)>0?1:-1)*cfg.volumeStep/100.f); popTip(tipOf(*i),anchorOf(*i)); hotShown=true; barInvalidate(); } return 0; }
   case WM_DROPFILES:{ HDROP d=(HDROP)w; wchar_t b[1024]; UINT n=DragQueryFileW(d,~0u,0,0); for(UINT i=0;i<n;i++) if(DragQueryFileW(d,i,b,1024))pinFile(b); DragFinish(d); barInvalidate(); return 0; }
   case WM_DISPLAYCHANGE: case WM_DPICHANGED: barApply(); SetTimer(h,8,300,0); return 0;
   case WM_TIMECHANGE: barInvalidate(); return 0;
   case WM_HOTKEY: quitApp(); return 0;
-  case WM_ENDSESSION: if(w){ cfgSave(cfgPath()); shell::restore(); } return 0;
+  case WM_ENDSESSION: if(w){ screentime::flush(); cfgSave(cfgPath()); shell::restore(); } return 0;
   case WM_CLOSE: quitApp(); return 0;
   case WM_DESTROY:{ tray::stop(); APPBARDATA a={sizeof a}; a.hWnd=h; if(registered)SHAppBarMessage(ABM_REMOVE,&a); shell::restore(); PostQuitMessage(0); return 0; }
   }
   return DefWindowProcW(h,m,w,l);
 }
 bool barIdle(){ return !inside&&!popOpen()&&!dragging&&!fullscreen&&!settingsOpen(); }
-void quitApp(){ cfgSave(cfgPath()); DestroyWindow(gBar); }
+void quitApp(){ screentime::flush(); cfgSave(cfgPath()); DestroyWindow(gBar); }
 bool barCreate(){
   WNDCLASSW c={}; c.lpfnWndProc=proc; c.hInstance=gInst; c.hCursor=LoadCursor(0,IDC_ARROW); c.lpszClassName=L"BarsmithBar"; RegisterClassW(&c); monRect();
   gBar=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_ACCEPTFILES,L"BarsmithBar",L"Barsmith",WS_POPUP,mon.left,mon.bottom-48,mon.right-mon.left,48,0,0,gInst,0); if(!gBar)return false;
@@ -249,7 +271,7 @@ bool barCreate(){
 #else
   SetTimer(gBar,12,45000,0);
 #endif
- ShowWindow(gBar,SW_SHOWNA);
+ ShowWindow(gBar,SW_SHOWNA); startmenu::start(); media::start(); notif::start(); finder::start(); screentime::start(); devices::start(); power::refreshLevel(); AddClipboardFormatListener(gBar); SetTimer(gBar,14,1000,0); if(!cfg.lat.empty())weather::tick();
   SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,0,winEvent,0,0,WINEVENT_OUTOFCONTEXT); SetWinEventHook(EVENT_OBJECT_SHOW,EVENT_OBJECT_SHOW,0,winEvent,0,0,WINEVENT_OUTOFCONTEXT);
   RegisterHotKey(gBar,1,MOD_CONTROL|MOD_ALT|MOD_SHIFT,'B');
   SetTimer(gBar,2,100,0); SetTimer(gBar,3,500,0); SetTimer(gBar,4,3000,0); SetTimer(gBar,10,1500,0); return true;

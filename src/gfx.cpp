@@ -60,6 +60,7 @@ void gfx::image(const PixP& p,RectF r,float op){
   auto sn=[&](float v,float o){ return roundf((v+o)*curS)/curS-o; }; float W=roundf((r.right-r.left)*curS)/curS,H=roundf((r.bottom-r.top)*curS)/curS; r.left=sn(r.left,offX); r.top=sn(r.top,offY); r.right=r.left+W; r.bottom=r.top+H;
   rt->DrawBitmap(it->second.second,&r,op,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,0);
 }
+void gfx::imageRound(const PixP& p,RectF r,float rad){ if(!p||!p->w)return; image(p,RC(r.left,r.top,0,0),0); auto it=bmps.find(p.get()); if(it==bmps.end())return; D2D1_BITMAP_BRUSH_PROPERTIES bp={D2D1_EXTEND_MODE_CLAMP,D2D1_EXTEND_MODE_CLAMP,D2D1_BITMAP_INTERPOLATION_MODE_LINEAR}; D2D1_BRUSH_PROPERTIES q={}; q.opacity=1; float k=std::max((r.right-r.left)/p->w,(r.bottom-r.top)/p->h); q.transform._11=q.transform._22=k; q.transform._31=r.left+((r.right-r.left)-p->w*k)/2; q.transform._32=r.top+((r.bottom-r.top)-p->h*k)/2; ID2D1BitmapBrush* b=0; rt->CreateBitmapBrush(it->second.second,&bp,&q,&b); if(!b)return; rad=radFit(r,rad); D2D1_ROUNDED_RECT o={r,rad,rad}; rt->FillRoundedRectangle(&o,b); b->Release(); }
 static IDWriteTextFormat* fmt(const wstring& f,float size,int weight){
   wstring k=f+L"|"+std::to_wstring((int)(size*10))+L"|"+std::to_wstring(weight); auto i=fmts.find(k); if(i!=fmts.end())return i->second;
   IDWriteTextFormat* t=0; dw->CreateTextFormat(f.empty()?L"Segoe UI":f.c_str(),0,(DWRITE_FONT_WEIGHT)weight,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size,L"",&t);
