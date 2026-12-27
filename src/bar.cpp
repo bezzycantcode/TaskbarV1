@@ -271,7 +271,7 @@ bool barCreate(){
 #else
   SetTimer(gBar,12,45000,0);
 #endif
- ShowWindow(gBar,SW_SHOWNA); startmenu::start(); media::start(); notif::start(); finder::start(); screentime::start(); devices::start(); power::refreshLevel(); AddClipboardFormatListener(gBar); SetTimer(gBar,14,1000,0); if(!cfg.lat.empty())weather::tick();
+ ShowWindow(gBar,SW_SHOWNA); startmenu::start(); media::start(); spotify::start(); notif::start(); finder::start(); screentime::start(); devices::start(); power::refreshLevel(); AddClipboardFormatListener(gBar); SetTimer(gBar,14,1000,0); if(!cfg.lat.empty())weather::tick();
   SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,0,winEvent,0,0,WINEVENT_OUTOFCONTEXT); SetWinEventHook(EVENT_OBJECT_SHOW,EVENT_OBJECT_SHOW,0,winEvent,0,0,WINEVENT_OUTOFCONTEXT);
   RegisterHotKey(gBar,1,MOD_CONTROL|MOD_ALT|MOD_SHIFT,'B');
   SetTimer(gBar,2,100,0); SetTimer(gBar,3,500,0); SetTimer(gBar,4,3000,0); SetTimer(gBar,10,1500,0); return true;

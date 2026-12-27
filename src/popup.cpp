@@ -12,6 +12,7 @@ Col popBg(){ Col b=cfg.panelMatch?cfg.bg:cfg.panelBg; return ((Col)(cfg.panelOpa
 static float radius(){ return kind==TIP?std::min(10,cfg.panelRadius):cfg.panelRadius; }
 static void paint(){
   if(kind==PANEL){ // panels say how tall they need to be; follow them
+    { int nw=(int)ceilf(panelWidth(pid)*S); if(nw!=PW){ MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(anc,MONITOR_DEFAULTTONEAREST),&mi); int side=(int)(std::max(8,cfg.marginX)*S); PX=std::max((int)mi.rcMonitor.left+side,std::min((int)mi.rcMonitor.right-nw-side,PX+(PW-nw)/2)); PW=nw; } }
     for(int k=0;k<2;k++){ if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S; gfx::clear(0); gfx::fill(RC(0,0,W,H),radius(),popBg()); float h=panelRun(pid,W,in); in.clicked=false; in.chars.clear(); in.enter=false; in.wheel=0; in.keys.clear(); if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),radius(),alpha(popFg(),.14f),1); cv.end(); int nh=(int)ceilf(h*S); if(nh==PH)break; if(!cfg.edge)PY+=PH-nh; PH=nh; }
     if(in.after){ auto f=in.after; in.after=0; f(); } return; }
   if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S,p=P(),R=radius(); gfx::clear(0); gfx::fill(RC(0,0,W,H),R,popBg()); Col fg=popFg(),hv=alpha(fg,.10f); float ir=std::max(4.f,R-p);

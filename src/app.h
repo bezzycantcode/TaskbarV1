@@ -28,7 +28,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.3.0"
+#define APP_VER  L"0.3.1"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -50,7 +50,7 @@ struct Config {
   wstring repo; int autoUpdate;
   int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
-  int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit,weekNums; wstring town,lat,lon,claudeStart;
+  int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit,weekNums; wstring town,lat,lon,claudeStart,spotifyId;
   vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs;
   vector<Pin> pins;
 };

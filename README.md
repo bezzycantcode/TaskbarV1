@@ -28,6 +28,7 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/panels_widgets.inl` | Start menu, search, music, weather, notifications, screen time, shelf, brightness and Claude windows |
 | `src/finder.cpp` | File and app index, and understanding what you typed |
 | `src/winrt.cpp` | What is playing, and Windows notifications |
+| `src/spotify.cpp` | Signing in to Spotify and picking songs |
 | `src/screentime.cpp` | Time per app and website (saved on the laptop only) |
 | `src/weather.cpp` | Weather from Open-Meteo |
 | `src/shelf.cpp` | Recent copies and screenshots (memory only) |
