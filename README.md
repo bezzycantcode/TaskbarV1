@@ -1,0 +1,25 @@
+# Barsmith
+
+A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows taskbar while it is running and brings the original back when you exit.
+
+- **Install:** run `Barsmith-Setup.exe`.
+- **Edit:** right-click an empty part of the bar and choose *Barsmith settings*.
+- **Updates:** Barsmith checks this project every 10 minutes and updates itself. You can turn that off in settings > System.
+- **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
+- **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
+
+Settings live in `%APPDATA%\Barsmith\settings.txt`.
+
+## Building it
+On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`. The program and installer appear in `out/`.
+
+| File | What it does |
+|---|---|
+| `src/bar.cpp` | The bar: layout, drawing, clicks, dragging |
+| `src/settings.cpp` | The settings window |
+| `src/config.cpp` | Settings list, themes, saving and loading |
+| `src/apps.cpp` | Running apps, pinned apps, icons |
+| `src/popup.cpp` | Menus, tooltips, window previews |
+| `src/shell.cpp` | Hiding and restoring the Windows taskbar; volume, Wi-Fi, battery |
+| `src/update.cpp` | The Update button |
+| `src/gfx.cpp` | Drawing helpers |
