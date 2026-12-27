@@ -21,5 +21,6 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/apps.cpp` | Running apps, pinned apps, icons |
 | `src/popup.cpp` | Menus, tooltips, window previews |
 | `src/shell.cpp` | Hiding and restoring the Windows taskbar; volume, Wi-Fi, battery |
+| `src/tray.cpp` | Hidden icons (Discord, Steam and so on) |
 | `src/update.cpp` | The Update button |
 | `src/gfx.cpp` | Drawing helpers |

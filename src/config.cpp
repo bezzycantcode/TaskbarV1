@@ -9,7 +9,7 @@ const vector<WidgetInfo> kWidgets={
  {"apps",L"Apps",L"Pinned and running apps"},
  {"media",L"Media controls",L"Previous, play/pause, next"},
  {"sysmon",L"System monitor",L"Processor and memory use"},
- {"tray",L"Hidden icons",L"Shows the Windows tray for Discord, Steam and so on"},
+ {"tray",L"Hidden icons",L"Discord, Steam and other background apps"},
  {"network",L"Network",L"Wi-Fi strength; opens quick settings"},
  {"volume",L"Volume",L"Scroll to change, middle-click to mute"},
  {"battery",L"Battery",L"Charge level"},

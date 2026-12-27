@@ -28,7 +28,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.1.3"
+#define APP_VER  L"0.1.4"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -113,7 +113,7 @@ wstring winTitle(HWND);
 // ---------- Windows shell ----------
 namespace shell {
   void takeOver(); void restore(); void keepHidden();
-  void peek(HWND bar); bool peeking(); void peekTick(HWND bar);
+  HWND realTaskbar();
   bool isTaskbar(HWND);
   void combo(std::initializer_list<int> keys);
   struct Status { float vol=0; bool muted=false, audio=false; int wifi=-1; bool net=false; wstring ssid; int bat=-1; bool charging=false; int cpu=0, ram=0; };
@@ -122,6 +122,11 @@ namespace shell {
   void setVolume(float); void toggleMute();
 }
 
+// ---------- hidden icons ----------
+namespace tray {
+  struct Icon{ HWND hwnd=0; UINT id=0,msg=0,version=0; GUID guid={}; bool hasGuid=false,hidden=false; wstring tip; PixP pix; RECT rect={}; };
+  extern vector<Icon> icons; void start(); void stop(); void keepFirst(); void prune(); bool ownBroadcast(); void explorerRestarted(); void mouse(Icon,UINT ev,POINT);
+}
 // ---------- UI ----------
 extern HWND gBar; extern HINSTANCE gInst;
 bool barCreate(); void barApply();   // apply = settings changed
@@ -131,6 +136,7 @@ struct MenuItem { wstring text; std::function<void()> fn; bool sep=false; };
 void popMenu(vector<MenuItem> items,POINT anchor);
 void popTip(const wstring& t,POINT anchor);
 void popPreview(AppP app,POINT anchor);
+void popTray(POINT anchor); void popTrayChanged();
 void popClose(); bool popOpen(); bool popIsMenu(); bool popContains(POINT); App* popApp();
 void quitApp();
 bool barIdle(); bool settingsOpen();
