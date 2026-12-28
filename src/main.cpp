@@ -11,7 +11,8 @@ int WINAPI wWinMain(HINSTANCE i,HINSTANCE,PWSTR cmd,int){
   CreateMutexW(0,FALSE,L"BarsmithRunning"); if(GetLastError()==ERROR_ALREADY_EXISTS){ HWND b=running(); if(b){ DWORD pid; GetWindowThreadProcessId(b,&pid); AllowSetForegroundWindow(pid); PostMessageW(b,WM_APP+9,0,0);} return 0; }
   if(!gfx::init()){ MessageBoxW(0,L"Barsmith could not start its graphics. Your Windows taskbar has not been touched.",APP_NAME,MB_ICONERROR); return 1; }
   tilesRegister(); cfgDefaults(cfg); bool first=!cfgLoad(cfgPath()); if(first){ importWindowsPins(); cfgSave(cfgPath()); } update::arrived();
-  if(!first&&cfg.level<6){ cfg.tiles=0; profiles::save(L"Before 0.7"); cfg.tiles=1; cfg.profile=L""; cfg.level=6; upgradeLook(); cfgSave(cfgPath()); } // the old look stays one click away
+  if(!first&&cfg.level<6){ cfg.tiles=0; profiles::save(L"Before 0.7"); cfg.tiles=1; cfg.profile=L""; cfg.level=6; upgradeLook(); cfgSave(cfgPath()); }
+  if(!first&&cfg.level<7){ cfg.level=7; if(cfgWhere("laptop")<0){ auto&v=cfg.groups[Z_RIGHT].ids; auto c=std::find(v.begin(),v.end(),"clock"); v.insert(c,"laptop"); } cfgSave(cfgPath()); } // the old look stays one click away
   wchar_t exe[MAX_PATH]; GetModuleFileNameW(0,exe,MAX_PATH); wstring cl=L"\""+wstring(exe)+L"\" --guard "+std::to_wstring(GetCurrentProcessId()); STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi={};
   if(CreateProcessW(exe,&cl[0],0,0,FALSE,CREATE_BREAKAWAY_FROM_JOB,0,0,&si,&pi)||CreateProcessW(exe,&cl[0],0,0,FALSE,0,0,0,&si,&pi)){ CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
   if(!barCreate())return 1; if(c.find(L"--updated")!=wstring::npos){ update::setStatus(wstring(L"Updated to version ")+APP_VER); openSettings(8); } else if(first||c.find(L"--settings")!=wstring::npos)openSettings();

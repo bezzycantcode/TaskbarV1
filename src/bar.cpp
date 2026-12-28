@@ -1,7 +1,7 @@
 #include <set>
 // The taskbar itself.
 
-#include "tiles.h"
+#include "pc.h"
 #include <atomic>
 int claudeLeft();
 HWND gBar,gUi; // gBar = the main bar, which owns timers and messages; gUi = the bar a pop-up belongs to
@@ -63,7 +63,7 @@ static float textW(const wstring& t){ return gfx::measure(t,cfg.fontSize,wt(),cf
 static const float NPB=28; struct Music{ bool on=false,live=false,playing=false,prev=false,next=false,many=false; wstring title,sub; PixP cover; float at=-1; };
 static Music music(){ Music m; auto n=media::get(); if(n.on){ m.on=m.live=true; m.playing=n.playing; m.prev=n.canPrev; m.next=n.canNext; m.title=n.title.empty()?n.source:n.title; m.sub=n.artist; m.cover=n.cover; if(n.len>0)m.at=(float)std::min(1.0,n.pos/n.len); m.many=media::list().size()>1; return m; } static const auto none=spotify::Last(); auto l=spotify::get().on?spotify::last():none; if(l.uri.empty())return m; m.on=true; m.title=l.name; m.sub=L"Play it again"; m.cover=spotify::cover(l.art.empty()?l.song.img:l.art); return m; }
 static float baseW(const string& id){
-  if(id=="start"||id=="search"||id=="taskview") return cfg.btnWidth; if(id=="media") return 90; if(id=="desktop") return 14; if(id=="tray") return 30; if(id=="settings"||id=="network") return 36;
+  if(id=="start"||id=="search"||id=="taskview") return cfg.btnWidth; if(id=="media") return 90; if(id=="desktop") return 14; if(id=="tray") return 30; if(id=="laptop")return 38; if(id=="settings"||id=="network") return 36;
   if(id=="volume") return 36+(cfg.volumeText?textW(L"100%"):0);
   if(id=="battery"){ if(shell::st.bat<0) return 0; return 38+(cfg.batteryText?textW(L"100%")+2:0); }
   if(id=="sysmon") return 78;
@@ -147,7 +147,7 @@ static bool drawItem(Item& i,float dx,bool lifted){
   float k=i.owner=="clock"?st.size/100.f:scaleOf(i.owner),b=i.owner=="media"?30:baseW(i.owner),lw=st.label.empty()||i.owner=="media"?0:textW(st.label)+8; float ox=r.left+((r.right-r.left)-b*k-lw)/2+b*k/2; if(lw)gfx::text(st.label,RC(ox+b*k/2-4,r.top,lw+4,r.bottom-r.top),fs,fg,gfx::L,wt(),cfg.font);
   float zk=k*(i.kind=="clock"||i.kind=="nowplaying"||i.kind=="sysmon"||tileOf(i.kind)||(cu&&cu->type==1)?1:hz); float hh=(r.bottom-r.top)/k; cx=ox; r=RC(cx-b/2,cy-hh/2,b,hh); PixP own=st.icon.empty()?0:picture(st.icon); if(own){ fitImage(own,cx,cy,std::min(cfg.iconSize*zk*(i.kind=="start"||cu?1.f:.8f),H()-6)); return anim; }
   gfx::zoom(cx,cy,zk); Col acc=cfg.accent; if(st.fg&&i.kind=="start")cfg.accent=st.fg;
-  if(i.kind=="start")icoStart(r,fg); else if(i.kind=="search")icoSearch(cx,cy,fg); else if(i.kind=="taskview")icoTask(cx,cy-1,fg); else if(i.kind=="tray")icoChev(cx,cy,fg); else if(i.kind=="network")icoWifi(cx,cy,fg); else if(i.kind=="settings")icoGear(cx,cy,fg);
+  if(i.kind=="start")icoStart(r,fg); else if(i.kind=="search")icoSearch(cx,cy,fg); else if(i.kind=="taskview")icoTask(cx,cy-1,fg); else if(i.kind=="tray")icoChev(cx,cy,fg); else if(i.kind=="network")icoWifi(cx,cy,fg); else if(i.kind=="settings")icoGear(cx,cy,fg); else if(i.kind=="laptop")pc::pcChip(RC(cx-13.5f,cy-13.5f,27,27),0xFF5B6472,pc::I_GEAR);
   else if(i.kind=="volume"){ icoVol(r.left+18,cy,fg); if(cfg.volumeText) gfx::text(pct((int)roundf(shell::st.vol*100)),RectF{r.left+31,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
   else if(i.kind=="battery"){ icoBat(r.left+19,cy,fg); if(cfg.batteryText) gfx::text(pct(shell::st.bat),RectF{r.left+34,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
   else if(i.kind=="sysmon"){ auto row=[&](float yy,const wchar_t* n,int v){ gfx::text(n,RC(r.left+8,yy-7,26,14),9,alpha(fg,.75f),gfx::L,600); RectF t=RC(r.left+34,yy-2,36,4); gfx::fill(t,2,alpha(fg,.2f)); t.right=t.left+std::max(4.f,36*v/100.f); gfx::fill(t,2,v>85?0xFFE5484D:cfg.accent); }; row(cy-7,L"CPU",shell::st.cpu); row(cy+7,L"RAM",shell::st.ram); }
@@ -172,7 +172,7 @@ static bool drawItem(Item& i,float dx,bool lifted){
   else if(cu){ if(cu->label.empty()){ gfx::stroke(RC(cx-8,cy-8,16,16),5,fg,1.5f); gfx::line(cx-3,cy+3,cx+3,cy-3,fg,1.5f); gfx::line(cx-1.5f,cy-3,cx+3,cy-3,fg,1.5f); gfx::line(cx+3,cy+1.5f,cx+3,cy-3,fg,1.5f); } else gfx::text(cu->label,r,fs,fg,gfx::C,wt(),cfg.font); }
   cfg.accent=acc; gfx::offset(0,0); return anim; }
 // Which card an item sits on: 0 none, 1 its own, 2 one it shares with the small symbols next to it.
-static int cardOf(const Item& i){ if(!cfg.tiles||i.app)return 0; const string& k=i.kind; if(styleOf(i.owner).bg)return 0; if(k=="start"||k=="taskview"||k=="desktop"||k=="search"||k=="settings"||k=="custom"){ auto c=customOf(i.id); return c&&c->type<2&&!c->label.empty()?1:0; } if(tileOf(k)||k=="clock"||k=="nowplaying"||k=="sysmon"||k=="screentime"||k=="weather"||k=="claude")return 1; return 2; }
+static int cardOf(const Item& i){ if(!cfg.tiles||i.app)return 0; const string& k=i.kind; if(styleOf(i.owner).bg)return 0; if(k=="start"||k=="taskview"||k=="desktop"||k=="search"||k=="settings"||k=="laptop"||k=="custom"){ auto c=customOf(i.id); return c&&c->type<2&&!c->label.empty()?1:0; } if(tileOf(k)||k=="clock"||k=="nowplaying"||k=="sysmon"||k=="screentime"||k=="weather"||k=="claude")return 1; return 2; }
 static void cards(){ for(size_t a=0;a<its.size();a++){ int c=cardOf(its[a]); if(!c)continue; size_t b=a; if(c==2)while(b+1<its.size()&&cardOf(its[b+1])==2&&its[b+1].r.left>=its[b].r.left&&its[b+1].r.left-its[b].r.right<cfg.gap+1)b++; if(dragging&&its[a].owner==dragId&&a==b)continue;
   auto at=[&](size_t q){ auto f=px.find(its[q].id); return f==px.end()||(dragging&&its[q].owner==dragId)?its[q].r.left:f->second; }; float in=std::min(5.f,H()*.1f); RectF r={at(a)+cfg.tileGap/2.f,its[a].r.top+in,at(b)+its[b].r.right-its[b].r.left-cfg.tileGap/2.f,its[a].r.bottom-in}; if(cfg.tiles==1)gfx::fill(r,std::min(cfg.tileRadius*1.f,(r.bottom-r.top)/2),cfg.tileBg); if(cfg.tileLine>>24)gfx::stroke(r,std::min(cfg.tileRadius*1.f,(r.bottom-r.top)/2),cfg.tileLine,1); a=b; } }
 static bool draw(){
@@ -234,7 +234,7 @@ static int npPart(const Item& i,float x){ auto m=music(); if(!m.on)return 0; aut
 static bool npPress(int part){ if(!part)return false; auto m=music(); if(part==4)media::cycle(1); else if(part==2){ if(m.live)media::toggle(); else spotify::resumeLast(); } else if(m.live){ if(part==1)media::prev(); else media::next(); } barInvalidate(); return true; }
 static POINT anchorOf(const Item& i){ gUi=cur; int e=stripH()-(int)(cfg.edge?0:0); return POINT{(LONG)(mon.left+(i.r.left+i.r.right)/2*S),cfg.edge?mon.top+e:mon.bottom-e}; }
 static wstring tipOf(const Item& i){ auto&s=shell::st;
-  if(auto t=tileOf(i.kind))return t->tip?t->tip():t->name; if(i.app)return i.win?winTitle(i.win):i.app->name; if(i.kind=="start")return L"Start"; if(i.kind=="search")return L"Search"; if(i.kind=="taskview")return L"Task view"; if(i.kind=="tray")return L"Show hidden icons"; if(i.kind=="settings")return L"Barsmith settings"; if(auto c=customOf(i.id))return c->type==0?(c->label.empty()?c->target:c->label):L""; if(i.kind=="desktop")return L"Show desktop";
+  if(auto t=tileOf(i.kind))return t->tip?t->tip():t->name; if(i.app)return i.win?winTitle(i.win):i.app->name; if(i.kind=="start")return L"Start"; if(i.kind=="search")return L"Search"; if(i.kind=="taskview")return L"Task view"; if(i.kind=="tray")return L"Show hidden icons"; if(i.kind=="settings")return L"Barsmith settings"; if(i.kind=="laptop")return L"Laptop settings"; if(auto c=customOf(i.id))return c->type==0?(c->label.empty()?c->target:c->label):L""; if(i.kind=="desktop")return L"Show desktop";
   if(i.kind=="network")return s.wifi>=0?s.ssid+L"  "+pct(s.wifi):s.net?L"Connected":L"No internet"; if(i.kind=="volume")return !s.audio?L"No audio device":s.muted?L"Muted":L"Volume "+pct((int)roundf(s.vol*100)); if(i.kind=="battery")return pct(s.bat)+(s.charging?L", plugged in":L" remaining"); if(i.kind=="sysmon")return L"Processor "+pct(s.cpu)+L", memory "+pct(s.ram);
   if(i.kind=="clock"){ wchar_t b[120]; SYSTEMTIME t; GetLocalTime(&t); GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,DATE_LONGDATE,&t,0,b,120,0); return b; } if(i.kind=="weather"){ auto w=weather::get(); return w.ok?cfg.town+L": "+weather::words(w.code):L"Weather"; } if(i.kind=="notifications")return L"Notifications"; if(i.kind=="shelf")return L"Shelf"; if(i.kind=="notes")return L"Notes"; if(i.kind=="todo"){ int n=jot::open(); return n?std::to_wstring(n)+(n==1?L" thing to do":L" things to do"):L"To-do list"; } if(i.kind=="brightness"){ int b=power::level(); return b<0?L"Brightness":L"Brightness "+pct(b); } if(i.kind=="screentime")return L"Screen time today"; if(i.kind=="claude")return L"Claude limit"; if(i.kind=="nowplaying"){ auto n=media::get(); return n.on?n.source+L": "+n.title+(n.artist.empty()?L"":L" \u2013 "+n.artist):music().on?L"Play "+music().title+L" again":L"Nothing playing"; } if(i.kind=="mprev")return L"Previous"; if(i.kind=="mnext")return L"Next"; if(i.kind=="mplay")return L"Play / pause"; return L""; }
 static void hoverTick(){ if(hotId.empty()||hotShown||dragging||!downId.empty()||popIsMenu())return; if(GetTickCount()-hotAt<(DWORD)(popOpen()?120:420))return; hotShown=true; for(auto&i:its) if(i.id==hotId){ if(i.app&&!i.app->wins.empty()&&cfg.previews) popPreview(i.app,anchorOf(i)); else if(cfg.tooltips){ wstring t=tipOf(i); if(!t.empty())popTip(t,anchorOf(i)); } break; } }
@@ -253,7 +253,7 @@ static void click(const Item& i,float x,float y){
   if(k=="start"){ if(cfg.ownStart)popPanel("start",anchorOf(i)); else shell::combo({VK_LWIN}); } else if(k=="taskview")shell::combo({VK_LWIN,VK_TAB}); else if(k=="desktop")shell::combo({VK_LWIN,'D'});
   else if(k=="network"||k=="volume"||k=="battery"||k=="sysmon"||k=="search"||k=="nowplaying"||k=="weather"||k=="notifications"||k=="screentime"||k=="shelf"||k=="brightness"||k=="claude"||k=="notes"||k=="todo")popPanel(k,anchorOf(i));
   else if(k=="clock"){ float f=(x-i.r.left)/(i.r.right-i.r.left); bool date=cfg.clockStyle==4?f<.45f:cfg.showDate&&(cfg.clockStyle==3?f>.38f&&y>(i.r.top+i.r.bottom)/2:cfg.clockStyle==1&&twoLine()?y>(i.r.top+i.r.bottom)/2:f>.55f); popPanel(date?"calendar":"time",anchorOf(i)); }
-  else if(k=="tray")popTray(anchorOf(i)); else if(k=="settings")openSettings();
+  else if(k=="tray")popTray(anchorOf(i)); else if(k=="settings")openSettings(); else if(k=="laptop"){ if(pcOpen()&&fgWin==pc::window())SendMessageW(pc::window(),WM_CLOSE,0,0); else pcShow(); }
   else if(k=="mprev"||k=="mnext"||k=="mplay"){ if(media::get().on){ if(k=="mprev")media::prev(); else if(k=="mnext")media::next(); else media::toggle(); } else shell::combo({k=="mprev"?VK_MEDIA_PREV_TRACK:k=="mnext"?VK_MEDIA_NEXT_TRACK:VK_MEDIA_PLAY_PAUSE}); }
 }
 static void rclick(Item* i,POINT p){
@@ -319,6 +319,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_SETTINGCHANGE: if(w==SPI_SETDESKWALLPAPER||(l&&!wcscmp((const wchar_t*)l,L"ImmersiveColorSet")))glass::changed(); return 0;
   case WM_TIMECHANGE: barInvalidate(); return 0;
   case WM_HOTKEY:{ int i=(int)w-20; if(i<0){ quitApp(); return 0; } if(i==0)npPress(2); else if(i==1)media::next(); else if(i==2)media::prev(); else { auto n=media::get(); if(n.vol>=0)media::setVolume(std::max(0.f,std::min(1.f,n.vol+(i==3?.05f:-.05f)))); } return 0; }
+  case WM_APP+23: pcShow(); return 0;
   case WM_APP+22: if(w==VK_MEDIA_NEXT_TRACK)media::next(); else if(w==VK_MEDIA_PREV_TRACK)media::prev(); else if(w==VK_MEDIA_PLAY_PAUSE)npPress(2); else { auto n=media::get(); if(n.on&&n.playing)media::toggle(); } return 0;
   case WM_ENDSESSION: if(w&&h==gBar){ screentime::flush(); cfgSave(cfgPath()); shell::restore(); } return 0;
   case WM_CLOSE: quitApp(); return 0;

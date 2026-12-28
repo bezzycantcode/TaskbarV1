@@ -29,7 +29,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.7.0"
+#define APP_VER  L"0.8.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -48,7 +48,7 @@ struct Config {
   int startIcon; wstring startImage;
   int batteryText, volumeText, volumeStep;
   int reserve, autohide, hideFullscreen, animate;
-  wstring repo; int autoUpdate,allScreens,level;
+  wstring repo; int autoUpdate,allScreens,level,pcWin; // pcWin = Windows key + I opens the laptop settings
   int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
   int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit; wstring town,lat,lon,claudeStart,spotifyId;

@@ -17,6 +17,7 @@ static bool mediaKey(const KBDLLHOOKSTRUCT* k,bool up){ static bool took[4]; int
 static LRESULT CALLBACK key(int c,WPARAM m,LPARAM l){
   if(c==HC_ACTION&&mediaKey((KBDLLHOOKSTRUCT*)l,m==WM_KEYUP||m==WM_SYSKEYUP))return 1;
   if(c==HC_ACTION&&!(((KBDLLHOOKSTRUCT*)l)->flags&LLKHF_INJECTED)&&typed((KBDLLHOOKSTRUCT*)l,m==WM_KEYUP||m==WM_SYSKEYUP))return 1;
+  if(c==HC_ACTION&&cfg.pcWin){ auto q=(KBDLLHOOKSTRUCT*)l; static bool took=false; bool rel=m==WM_KEYUP||m==WM_SYSKEYUP; auto dn=[](int v){ return (GetAsyncKeyState(v)&0x8000)!=0; }; if(q->vkCode=='I'&&!(q->flags&LLKHF_INJECTED)){ if(rel&&took){ took=false; return 1; } if(!rel&&(took||((dn(VK_LWIN)||dn(VK_RWIN))&&!dn(VK_CONTROL)&&!dn(VK_SHIFT)&&!dn(VK_MENU)))){ if(!took){ INPUT i[2]={}; for(auto&z:i){ z.type=INPUT_KEYBOARD; z.ki.wVk=0xE8; } i[1].ki.dwFlags=KEYEVENTF_KEYUP; SendInput(2,i,sizeof(INPUT)); PostMessageW(gBar,WM_APP+23,0,0); } took=other=true; return 1; } } }
   auto k=(KBDLLHOOKSTRUCT*)l; if(c!=HC_ACTION||(k->flags&LLKHF_INJECTED)||!cfg.ownStart||!cfg.winKey)return CallNextHookEx(hook,c,m,l); bool up=m==WM_KEYUP||m==WM_SYSKEYUP,win=k->vkCode==VK_LWIN||k->vkCode==VK_RWIN;
   if(win&&!up){ if(!winDown){ winDown=true; other=false; } } else if(!win&&!up&&winDown)other=true;
   else if(win&&up){ bool alone=winDown&&!other&&!(GetAsyncKeyState(VK_LBUTTON)&0x8000); winDown=false; if(alone){ // a harmless extra key stops Windows from treating this as "open Start"

@@ -24,6 +24,10 @@ Switch them on in settings > Widgets, then drag them where you want them.
 - **Time, focus and weather:** focus timer, flip clock, analogue clock, world clocks, sunrise and sunset, next hours, next days, weather card, the day at a glance, next to-dos.
 - **This computer:** processor, memory, busiest apps, storage, internet speed, quick switches, microphone, power, recycle bin.
 
+## Laptop settings
+
+The grey gear on the bar opens Barsmith's own version of the Windows settings: Wi-Fi, Bluetooth, screen, sound, wallpaper, apps, battery, storage, mouse and keyboard, time, account, privacy, accessibility and updates. Just start typing to find a setting. Some things, such as passwords, only Windows itself may change; those rows have an arrow and open the right Windows page. The Windows key + I can open it too: switch that on at the bottom of its first page.
+
 ## Folders
 - **Make one:** drag a pinned app on to the middle of another and let go. Type a name and press Enter.
 - **Add or take out:** drag an app on to a folder, or open the folder and drag the app back to the bar.
