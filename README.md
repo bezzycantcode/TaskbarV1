@@ -25,6 +25,10 @@ Switch them on in settings > Widgets, then drag them where you want them.
 - **Time, focus and weather:** focus timer, flip clock, analogue clock, world clocks, sunrise and sunset, next hours, next days, weather card, the day at a glance, next to-dos.
 - **This computer:** processor, memory, busiest apps, Task Manager, storage, internet speed, quick switches, microphone, power, recycle bin.
 
+## Boxes behind widgets
+
+Drag the left or right edge of a box on the bar to stretch it over its neighbours or make it shorter. Right-click an item to put a box behind it or take it away. Settings > Buttons and apps has the colours, the rounding and a reset.
+
 ## Laptop settings
 
 The grey gear on the bar opens the normal Windows settings. The blue gear opens the Barsmith settings.

@@ -34,7 +34,7 @@ typedef D2D1_RECT_F RectF;
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
 struct Group { int pos=0; vector<string> ids; };          // first three are left / centre / right, the rest sit at pos (0-1000 across the bar)
-struct ItemStyle { Col fg=0,bg=0; int size=100,extra=0; wstring icon,label; };
+struct ItemStyle { Col fg=0,bg=0; int size=100,extra=0; wstring icon,label; int box=0; bool plain() const{ return !fg&&!bg&&size==100&&!extra&&!box&&icon.empty()&&label.empty(); } }; // box: 0 automatic, 1 shares the one on its left, 2 starts its own, 3 none
 struct Custom { string id; int type=0; wstring label,target; };   // 0 button, 1 text, 2 divider, 3 gap
 struct Pin { wstring launch, aumid, exe, name, fold; bool folder=false; };
 struct Config {
