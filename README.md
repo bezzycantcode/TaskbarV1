@@ -22,7 +22,7 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 Switch them on in settings > Widgets, then drag them where you want them.
 
 - **Time, focus and weather:** focus timer, flip clock, analogue clock, world clocks, sunrise and sunset, next hours, next days, weather card, the day at a glance, next to-dos.
-- **This computer:** processor, memory, busiest apps, storage, internet speed, quick switches, microphone, power, recycle bin.
+- **This computer:** processor, memory, busiest apps, Task Manager, storage, internet speed, quick switches, microphone, power, recycle bin.
 
 ## Laptop settings
 

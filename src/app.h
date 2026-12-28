@@ -29,7 +29,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.8.0"
+#define APP_VER  L"0.8.1"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
