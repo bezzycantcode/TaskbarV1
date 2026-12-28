@@ -87,7 +87,8 @@ bool cfgParse(const string& all){
     if(!ln.empty()&&ln.back()=='\r')ln.pop_back();
     size_t e=ln.find('='); if(e==string::npos||ln[0]=='#')continue;
     string k=ln.substr(0,e),v=ln.substr(e+1);
-    if(k=="pin"){ auto p=split(v,'|'); p.resize(4); if(!p[0].empty()) pins.push_back({widen(p[0]),widen(p[1]),widen(p[2]),widen(p[3])}); continue; }
+    if(k=="pin"){ auto p=split(v,'|'); p.resize(5); if(!p[0].empty()) pins.push_back({widen(p[0]),widen(p[1]),widen(p[2]),widen(p[3]),widen(p[4])}); continue; }
+    if(k=="folder"){ auto p=split(v,'|'); p.resize(2); if(p[0].compare(0,7,"folder:")==0){ Pin f; f.aumid=widen(p[0]); f.name=widen(p[1]); f.folder=true; pins.push_back(f); } continue; } // versions before 0.6 skip this line and show the apps on the bar
     if(k=="item"){ auto p=split(v,'|'); p.resize(7); ItemStyle s; s.fg=strtoul(p[1].c_str(),0,16); s.bg=strtoul(p[2].c_str(),0,16); s.size=std::max(40,std::min(300,atoi(p[3].c_str()))); s.extra=std::max(-20,std::min(300,atoi(p[4].c_str()))); s.icon=widen(p[5]); s.label=widen(p[6]); if(!p[0].empty())keep.items[p[0]]=s; continue; }
     if(k=="custom"){ auto p=split(v,'|'); p.resize(4); Custom c; c.id=p[0]; c.type=std::max(0,std::min(3,atoi(p[1].c_str()))); c.label=widen(p[2]); c.target=widen(p[3]); if(!c.id.empty())keep.customs.push_back(c); continue; }
     int zi=k=="left"?0:k=="centre"?1:k=="right"?2:-1; if(zi>=0){ gotZone=true; G[zi].ids=ids(v); continue; }
@@ -112,7 +113,7 @@ string cfgText(bool pins){
   for(auto&c:cfg.customs) o+="custom="+c.id+"|"+std::to_string(c.type)+"|"+narrow(clean(c.label))+"|"+narrow(clean(c.target))+"\r\n";
   for(auto&i:cfg.items){ auto&s=i.second; snprintf(b,96,"|%08X|%08X|%d|%d|",s.fg,s.bg,s.size,s.extra); o+="item="+i.first+b+narrow(clean(s.icon))+"|"+narrow(clean(s.label))+"\r\n"; }
   const char* zn[]={"left=","centre=","right="}; for(size_t i=0;i<cfg.groups.size();i++){ auto&g=cfg.groups[i]; o+=i<3?string(zn[i]):"free="+std::to_string(g.pos)+":"; for(size_t j=0;j<g.ids.size();j++){ if(j)o+=","; o+=g.ids[j]; } o+="\r\n"; }
-  if(pins)for(auto&p:cfg.pins) o+="pin="+narrow(clean(p.launch))+"|"+narrow(p.aumid)+"|"+narrow(p.exe)+"|"+narrow(clean(p.name))+"\r\n";
+  if(pins)for(auto&p:cfg.pins) if(p.folder)o+="folder="+narrow(p.aumid)+"|"+narrow(clean(p.name))+"\r\n"; else o+="pin="+narrow(clean(p.launch))+"|"+narrow(p.aumid)+"|"+narrow(p.exe)+"|"+narrow(clean(p.name))+(p.fold.empty()?"":"|"+narrow(p.fold))+"\r\n";
   return o;
 }
 void cfgSave(const wstring& path){

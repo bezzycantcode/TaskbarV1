@@ -29,14 +29,14 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.5.0"
+#define APP_VER  L"0.6.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
 struct Group { int pos=0; vector<string> ids; };          // first three are left / centre / right, the rest sit at pos (0-1000 across the bar)
 struct ItemStyle { Col fg=0,bg=0; int size=100,extra=0; wstring icon,label; };
 struct Custom { string id; int type=0; wstring label,target; };   // 0 button, 1 text, 2 divider, 3 gap
-struct Pin { wstring launch, aumid, exe, name; };
+struct Pin { wstring launch, aumid, exe, name, fold; bool folder=false; };
 struct Config {
   int edge, height, marginX, marginY, radius, fit;
   Col bg, bg2; int gradient; Col border; int borderW;
@@ -113,7 +113,7 @@ inline Col alpha(Col c,float a){ return ((Col)(((c>>24)*a)+.5f)<<24)|(c&0xFFFFFF
 Col mix(Col a,Col b,float t);
 
 // ---------- running apps ----------
-struct App { wstring aumid,exe,name,launch; bool pinned=false; vector<HWND> wins; PixP icon; int iconPx=0; bool flash=false; };
+struct App { wstring aumid,exe,name,launch; bool pinned=false; vector<HWND> wins; PixP icon; int iconPx=0; bool flash=false; wstring fold; /* the folder it is in, or empty */ bool folder=false; /* this is a folder: its aumid is "folder:..." and its apps carry that in fold */ PixP mini; const Pix* miniOf=0; };
 typedef std::shared_ptr<App> AppP;
 extern vector<AppP> apps;
 bool refreshApps();          // true when something changed
@@ -123,6 +123,12 @@ void importWindowsPins();
 void savePinsFromApps();
 void pinFile(const wstring& path);
 void launchApp(const AppP&,bool admin=false);
+// ---- folders on the bar ----
+vector<AppP> folderApps(const App& f); AppP folderOf(const App& a);
+AppP folderMake(const AppP& target,const AppP& add); void folderPut(const AppP& a,const AppP& folder); void folderDissolve(const AppP& f);
+void folderIcon(const App& f,RectF r,Col fg,float op=1); int folderIconPx(); string folderPanel(const App& f); void folderRename(const string& panel); // the window opens ready to type a name
+void barDragOut(const AppP& a); // carries an app from an open folder on to the bar, mouse button still down
+void barTell(const AppP& a,POINT at); // opens the previews of an app with several windows
 void activateWin(HWND);
 wstring winTitle(HWND);
 #define WM_ICONS (WM_APP+3)
@@ -166,7 +172,7 @@ void popMenu(vector<MenuItem> items,POINT anchor);
 void popTip(const wstring& t,POINT anchor);
 void popPreview(AppP app,POINT anchor);
 void popPanel(const string& id,POINT anchor); bool popJustClosed(const string& id); bool popFrame(); void popRedraw(); void popEscSeen(); void popGlass();
-struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; float maxH=900; vector<int> keys; wstring chars; bool enter=false; int combo=0; std::function<void()> after; bool wantKeys=false; };
+struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; float maxH=900; vector<int> keys; wstring chars; bool enter=false,rclicked=false; int combo=0; POINT anchor={}; std::function<void()> after; bool wantKeys=false; };
 float panelRun(const string& id,float W,In& in); float panelWidth(const string& id); void panelOpened(const string& id); void panelTick(); bool panelLively(const string& id);
 bool panelLook(const string& id,RectF r,float rad); // draws the panel's own background; false = use the normal one
 float panelGlass(const string& id); // how tall a picture of the screen behind it the panel wants, 0 = none

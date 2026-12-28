@@ -9,6 +9,12 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 - **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
 - **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
 
+## Folders
+- **Make one:** drag a pinned app on to the middle of another and let go. Type a name and press Enter.
+- **Add or take out:** drag an app on to a folder, or open the folder and drag the app back to the bar.
+- **Rename or ungroup:** right-click the folder. Clicking the name in an open folder also renames it.
+- **Move an app without making a folder:** drop it between two apps.
+
 ## Music
 Songs play inside Barsmith, without the Spotify app. This needs Spotify Premium and Microsoft Edge WebView2, which Windows 11 already has. Without them, Barsmith controls the Spotify app instead.
 
@@ -29,7 +35,7 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/bar.cpp` | The bar: layout, drawing, clicks, dragging |
 | `src/settings.cpp` | The settings window |
 | `src/config.cpp` | Settings list, themes, saving and loading |
-| `src/apps.cpp` | Running apps, pinned apps, icons |
+| `src/apps.cpp` | Running apps, pinned apps, folders, icons |
 | `src/popup.cpp` | Menus, tooltips, previews, and the frame for every pop-up window |
 | `src/panels.cpp` | The Wi-Fi, sound, battery, time, calendar and system windows |
 | `src/controls.cpp` | Talks to Windows for Wi-Fi, sound devices, brightness and power mode |

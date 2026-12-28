@@ -14,7 +14,7 @@ static float radius(){ return kind==TIP?std::min(10,cfg.panelRadius):cfg.panelRa
 static void paint(){
   if(kind==PANEL){ static bool had; struct Ask{ ~Ask(){ bool n=kind==PANEL&&in.wantKeys; gKeysTo=n?w:0; if(n&&!had)focusTries=0; had=n; if(n&&GetForegroundWindow()==w)focusTries=99; else if(n&&focusTries<12&&IsWindowVisible(w)){ focusTries++; PostMessageW(w,WM_APP+1,0,0); } } } ask; // panels say how tall they need to be; follow them
     { int nw=(int)ceilf(panelWidth(pid)*S); if(nw!=PW){ MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(anc,MONITOR_DEFAULTTONEAREST),&mi); int side=(int)(std::max(8,cfg.marginX)*S); PX=std::max((int)mi.rcMonitor.left+side,std::min((int)mi.rcMonitor.right-nw-side,PX+(PW-nw)/2)); PW=nw; } }
-    for(int k=0;k<2;k++){ if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S; gfx::clear(0); if(!panelLook(pid,RC(0,0,W,H),radius()))gfx::fill(RC(0,0,W,H),radius(),popBg()); float h=panelRun(pid,W,in); in.clicked=false; in.chars.clear(); in.enter=false; in.wheel=0; in.keys.clear(); in.combo=0; if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),radius(),alpha(popFg(),.14f),1); cv.end(); int nh=(int)ceilf(h*S); if(nh==PH)break; if(!cfg.edge)PY+=PH-nh; PH=nh; }
+    for(int k=0;k<2;k++){ if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S; gfx::clear(0); if(!panelLook(pid,RC(0,0,W,H),radius()))gfx::fill(RC(0,0,W,H),radius(),popBg()); float h=panelRun(pid,W,in); in.clicked=in.rclicked=false; in.chars.clear(); in.enter=false; in.wheel=0; in.keys.clear(); in.combo=0; if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),radius(),alpha(popFg(),.14f),1); cv.end(); int nh=(int)ceilf(h*S); if(nh==PH)break; if(!cfg.edge)PY+=PH-nh; PH=nh; }
     if(in.after){ auto f=in.after; in.after=0; f(); } return; }
   if(!cv.begin(PW,PH,S))return; float W=PW/S,H=PH/S,p=P(),R=radius(); gfx::clear(0); gfx::fill(RC(0,0,W,H),R,popBg()); Col fg=popFg(),hv=alpha(fg,.10f); float ir=std::max(4.f,R-p);
   if(kind==TIP) gfx::text(tip,RC(0,0,W,H),12,fg,gfx::C);
@@ -59,7 +59,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM a,LPARAM l){
   case WM_APP+3: if(kind==PANEL){ in.combo=(int)a; popRedraw(); } return 0;
   case WM_CHAR: if(kind==PANEL&&in.wantKeys){ if(a==22){ if(OpenClipboard(h)){ HANDLE d=GetClipboardData(CF_UNICODETEXT); if(d){ auto t=(const wchar_t*)GlobalLock(d); if(t){ in.chars+=t; GlobalUnlock(d);} } CloseClipboard(); } } else if(a==13)in.enter=true; else in.chars+=(wchar_t)a; popRedraw(); } return 0;
   case WM_LBUTTONDBLCLK: if(kind==PANEL){ xy(); in.down=in.clicked=true; SetCapture(h); popRedraw(); return 0; } [[fallthrough]];
-  case WM_RBUTTONUP: if(kind!=TRAY)return 0; [[fallthrough]];
+  case WM_RBUTTONUP: if(kind==PANEL){ xy(); in.rclicked=true; popRedraw(); return 0; } if(kind!=TRAY)return 0; [[fallthrough]];
   case WM_LBUTTONUP: case WM_MBUTTONUP:{ if(kind==PANEL){ in.down=false; if(GetCapture()==h)ReleaseCapture(); popRedraw(); return 0; } bool x; int i=hit({GET_X_LPARAM(l),GET_Y_LPARAM(l)},x); if(i<0)return 0;
       if(kind==TRAY){ auto ic=tray::icons[tv[i]]; POINT p; GetCursorPos(&p); if(m==WM_LBUTTONUP)closeAt=(GetTickCount()+GetDoubleClickTime())|1; else popClose(); tray::mouse(ic,m,p); return 0; }
       if(kind==MENU){ auto f=items[i].fn; popClose(); if(f)f(); } else if(kind==PREV){ HWND t=pw[i]; popClose(); if(x||m==WM_MBUTTONUP) PostMessageW(t,WM_SYSCOMMAND,SC_CLOSE,0); else activateWin(t); } return 0; }
@@ -79,7 +79,7 @@ static void show(float W,float H,POINT a){
 static void pre(){ gKeysTo=0; gKeysAll=0; focusTries=0; S=GetDpiForWindow(gUi&&IsWindow(gUi)?gUi:gBar)/96.f; clearThumbs(); pw.clear(); papp=0; pid=""; in=In(); }
 void popMenu(vector<MenuItem> v,POINT a){ pre(); kind=MENU; items=v; float p=P(),W=180,H=2*p; for(auto&i:items){ H+=i.sep?9:RH; W=std::max(W,std::min(380.f,gfx::measure(i.text,13)+26+2*p)); } show(W,H,a); }
 void popTip(const wstring& t,POINT a){ pre(); kind=TIP; tip=t; show(std::min(420.f,gfx::measure(t,12)+24),30,a); }
-void popPanel(const string& id,POINT a){ if(popJustClosed(id))return; pre(); kind=PANEL; pid=id; panelOpened(id); { MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); in.maxH=(mi.rcMonitor.bottom-mi.rcMonitor.top)/S-cfg.height-cfg.marginY-30; } show(panelWidth(id),200,a); if(panelKeys(id))popFocus(); }
+void popPanel(const string& id,POINT a){ if(popJustClosed(id))return; pre(); kind=PANEL; pid=id; in.anchor=a; panelOpened(id); { MONITORINFO mi={sizeof mi}; GetMonitorInfoW(MonitorFromPoint(a,MONITOR_DEFAULTTONEAREST),&mi); in.maxH=(mi.rcMonitor.bottom-mi.rcMonitor.top)/S-cfg.height-cfg.marginY-30; } show(panelWidth(id),200,a); if(panelKeys(id))popFocus(); }
 // Typing needs keyboard focus, which Windows only hands over politely; joining the front window's input first makes it reliable.
 void popFocus(){
   if(!w||GetForegroundWindow()==w){ if(w&&GetFocus()!=w)SetFocus(w); return; } LONG_PTR ex=GetWindowLongPtrW(w,GWL_EXSTYLE); if(ex&WS_EX_NOACTIVATE)SetWindowLongPtrW(w,GWL_EXSTYLE,ex&~(LONG_PTR)WS_EX_NOACTIVATE); // Windows refuses the keyboard to a window marked "never activate"

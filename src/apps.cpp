@@ -103,6 +103,9 @@ void requestIcon(const AppP& a,int px){ if(a->iconPx==px)return; a->iconPx=px; s
 bool drainIcons(){ std::lock_guard<std::mutex> l(mx); bool any=!done.empty(); for(auto&d:done) if(d.pix&&d.app->iconPx==d.px)d.app->icon=d.pix; done.clear(); return any; }
 PixP pathIcon(const wstring& path,const wstring& name,int px){ if(path.empty())return 0; static std::map<wstring,AppP> m; wstring k=path; size_t d=path.rfind(L'.'),b=path.rfind(L'\\'); bool app=path.compare(0,6,L"shell:")==0,exe=false; if(!app){ wstring e=d!=wstring::npos&&(b==wstring::npos||d>b)?lower(path.substr(d)):L""; exe=e==L".exe"||e==L".lnk"; if(!exe)k=L"*"+(e.empty()?L".file":e); } k+=L"|"+std::to_wstring(px); if(m.size()>900)m.clear(); auto&q=m[k]; if(!q){ q=std::make_shared<App>(); q->name=name; if(app)q->aumid=path.substr(path.find_last_of(L'\\')+1); else q->exe=exe?path:k.substr(0,k.find(L'|')); } requestIcon(q,px); return q->icon; }
 // ---- pins ----
+static void foldersTidy();
+// Averages the pixels, so that a tiny picture of an icon stays smooth.
+static PixP shrink(const PixP& p,int n){ n=std::max(1,n); if(p->w<=n||p->h!=p->w)return p; auto o=std::make_shared<Pix>(); o->w=o->h=n; o->px.resize(n*n); float k=(float)p->w/n; for(int y=0;y<n;y++)for(int x=0;x<n;x++){ float s[4]={},t=0; float x0=x*k,x1=x0+k,y0=y*k,y1=y0+k; for(int v=(int)y0;v<p->h&&v<y1;v++)for(int u=(int)x0;u<p->w&&u<x1;u++){ float w=(std::min(x1,u+1.f)-std::max(x0,(float)u))*(std::min(y1,v+1.f)-std::max(y0,(float)v)); if(w<=0)continue; unsigned c=p->px[v*p->w+u]; for(int i=0;i<4;i++)s[i]+=w*((c>>(8*i))&255); t+=w; } unsigned c=0; for(int i=0;i<4;i++)c|=(unsigned)std::min(255.f,s[i]/std::max(t,.001f)+.5f)<<(8*i); o->px[y*n+x]=c; } return o; }
 static Pin readLnk(const wstring& path){
   Pin p; p.launch=path; p.name=baseName(path); IShellLinkW* l=0; CoCreateInstance(CLSID_ShellLink,0,CLSCTX_INPROC_SERVER,__uuidof(IShellLinkW),(void**)&l); if(!l)return p;
   IPersistFile* f=0; l->QueryInterface(__uuidof(IPersistFile),(void**)&f); if(f&&SUCCEEDED(f->Load(path.c_str(),STGM_READ))){ wchar_t b[MAX_PATH]=L""; if(l->GetPath(b,MAX_PATH,0,0)==S_OK)p.exe=b; IPropertyStore* ps=0; l->QueryInterface(__uuidof(IPropertyStore),(void**)&ps); if(ps){ p.aumid=storeStr(ps,PKEY_AppUserModel_ID); ps->Release(); } }
@@ -118,13 +121,28 @@ void importWindowsPins(){
   bool ex=false; for(auto&p:v) if(!lstrcmpiW(p.exe.c_str(),explorerExe().c_str()))ex=true; if(!ex) v.insert(v.begin(),Pin{explorerExe(),L"",explorerExe(),L"File Explorer"});
   cfg.pins=v;
 }
-void savePinsFromApps(){ cfg.pins.clear(); for(auto&a:apps) if(a->pinned){ wstring l=a->launch; if(l.empty()) l=(!a->aumid.empty()&&a->aumid.find(L'!')!=wstring::npos)?L"shell:AppsFolder\\"+a->aumid:a->exe; a->launch=l; cfg.pins.push_back({l,a->aumid,a->exe,a->name}); } cfgSaveSoon(); }
+void savePinsFromApps(){ cfg.pins.clear(); foldersTidy(); for(auto&a:apps) if(a->pinned){ if(a->folder){ Pin f; f.aumid=a->aumid; f.name=a->name; f.folder=true; cfg.pins.push_back(f); continue; } wstring l=a->launch; if(l.empty()) l=(!a->aumid.empty()&&a->aumid.find(L'!')!=wstring::npos)?L"shell:AppsFolder\\"+a->aumid:a->exe; a->launch=l; cfg.pins.push_back({l,a->aumid,a->exe,a->name,a->fold}); } cfgSaveSoon(); }
 void pinFile(const wstring& path){
   Pin p; wstring lo=lower(path); if(lo.size()>4&&lo.substr(lo.size()-4)==L".lnk"){ wstring mine=dataDir()+L"\\Pins"; CreateDirectoryW(mine.c_str(),0); wstring to=mine+path.substr(path.find_last_of(L'\\')); CopyFileW(path.c_str(),to.c_str(),FALSE); p=readLnk(to); }
   else { p.launch=path; p.name=baseName(path); if(lo.size()>4&&lo.substr(lo.size()-4)==L".exe"){ p.exe=path; p.name=fileDesc(path);} }
   auto a=std::make_shared<App>(); a->aumid=p.aumid;a->exe=p.exe;a->name=p.name;a->launch=p.launch;a->pinned=true; size_t at=0; for(size_t i=0;i<apps.size();i++) if(apps[i]->pinned)at=i+1; apps.insert(apps.begin()+at,a); savePinsFromApps(); refreshApps();
 }
-void launchApp(const AppP& a,bool admin){
+// ---- folders ----
+vector<AppP> folderApps(const App& f){ vector<AppP> v; for(auto&a:apps)if(!a->folder&&a->fold==f.aumid)v.push_back(a); return v; }
+AppP folderOf(const App& a){ if(!a.fold.empty())for(auto&f:apps)if(f->folder&&f->aumid==a.fold)return f; return 0; }
+static void toEnd(const AppP& a){ auto i=std::find(apps.begin(),apps.end(),a); if(i!=apps.end())apps.erase(i); apps.push_back(a); }
+void folderPut(const AppP& a,const AppP& f){ AppP k=a; cfgRemove(appId(*k)); k->fold=f->aumid; k->pinned=true; k->iconPx=0; toEnd(k); }
+AppP folderMake(const AppP& t,const AppP& add){ AppP a=t; auto f=std::make_shared<App>(); static std::atomic<unsigned> n{0}; wchar_t b[40]; swprintf(b,40,L"folder:%08x%02x",(unsigned)GetTickCount64()^(GetCurrentProcessId()<<16),++n&255); f->aumid=b; f->name=L"Folder"; f->folder=f->pinned=true;
+  string was=appId(*a),id=appId(*f); for(auto&g:cfg.groups)for(auto&i:g.ids)if(i==was)i=id; // it takes the place of the app it was made on
+  apps.insert(std::find(apps.begin(),apps.end(),a),f); folderPut(a,f); folderPut(add,f); return f; }
+static void drop(const AppP& f){ string id=appId(*f); cfgRemove(id); cfg.items.erase(id); apps.erase(std::remove(apps.begin(),apps.end(),f),apps.end()); }
+void folderDissolve(const AppP& ff){ AppP f=ff; auto v=folderApps(*f); string id=appId(*f); for(auto&g:cfg.groups){ auto i=std::find(g.ids.begin(),g.ids.end(),id); if(i!=g.ids.end()){ vector<string> n; for(auto&a:v)n.push_back(appId(*a)); g.ids.insert(i,n.begin(),n.end()); break; } }
+  auto at=std::find(apps.begin(),apps.end(),f)-apps.begin(); for(auto&a:v){ auto i=std::find(apps.begin(),apps.end(),a); if(i-apps.begin()<at)at--; apps.erase(i); } for(auto&a:v){ a->fold=L""; a->iconPx=0; apps.insert(apps.begin()+at++,a); } drop(f); }
+// An app that is no longer pinned, or whose folder is gone, is not in a folder; and a folder without apps goes away.
+static void foldersTidy(){ for(auto&a:apps)if(!a->fold.empty()&&(!a->pinned||!folderOf(*a)))a->fold=L""; vector<AppP> e; for(auto&f:apps)if(f->folder&&folderApps(*f).empty())e.push_back(f); for(auto&f:e)drop(f); }
+void folderIcon(const App& f,RectF r,Col fg,float op){ float z=r.right-r.left; gfx::fill(r,z*.27f,alpha(fg,.20f*op)); gfx::stroke(r,z*.27f,alpha(fg,.16f*op),1); auto v=folderApps(f); int k=v.size()>4?3:2; float pad=z*(k==3?.13f:.12f),gap=z*(k==3?.05f:.06f),m=(z-2*pad-(k-1)*gap)/k,down=v.size()<3?(m+gap)/2:0;
+  for(int i=0;i<(int)v.size()&&i<k*k;i++){ auto&a=*v[i]; requestIcon(v[i],folderIconPx()); RectF q=RC(r.left+pad+(i%k)*(m+gap),r.top+pad+down+(i/k)*(m+gap),m,m); if(a.icon){ int px=(int)ceilf(m*folderIconPx()/46.f); if(a.miniOf!=a.icon.get()||!a.mini||abs(a.mini->w-px)>1){ a.mini=shrink(a.icon,px); a.miniOf=a.icon.get(); } gfx::image(a.mini,q,op); } else gfx::fill(q,m*.28f,alpha(fg,.35f*op)); } }
+void launchApp(const AppP& a,bool admin){ if(a->folder)return;
   wstring t=a->launch; if(t.empty()) t=(!a->aumid.empty()&&a->aumid.find(L'!')!=wstring::npos)?L"shell:AppsFolder\\"+a->aumid:a->exe; if(t.empty())return;
   std::thread([t,admin]{ CoInitializeEx(0,COINIT_APARTMENTTHREADED); SHELLEXECUTEINFOW s={sizeof s}; s.fMask=SEE_MASK_NOASYNC; s.lpVerb=admin?L"runas":0; s.lpFile=t.c_str(); s.nShow=SW_SHOWNORMAL; ShellExecuteExW(&s); CoUninitialize(); }).detach();
 }

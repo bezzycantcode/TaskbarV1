@@ -7,7 +7,7 @@ HWND gBar,gUi; // gBar = the main bar, which owns timers and messages; gUi = the
 static HWND cur; static HMONITOR hmon; static HWND fsWin; static std::atomic<unsigned> gen{1}; static unsigned drawn=0; static float maxS=1; static std::map<string,float> px;
 static Canvas cv; static float S=1; static bool inside=false, fullscreen=false, tracking=false; static bool registered=false;
 struct Item{ string id; string kind,owner; RectF r; AppP app; HWND win=0; };
-static vector<Item> its; static std::map<string,float> hov,ind; static string hotId; static DWORD hotAt; static bool hotShown;
+static std::map<string,float> join; static vector<Item> its; static std::map<string,float> hov,ind; static string hotId; static DWORD hotAt; static bool hotShown;
 static string downId; static POINT downPt; static bool dragging=false; static float slide=0,slideFrom=0,slideTo=0; static double slideAt=0,lastFrame=0,dt=.016; static DWORD leftAt=0; static Canvas strip; static int shownPx=0;
 static std::atomic<bool> pend{false}; static HANDLE animEv;
 static double now(){ static LARGE_INTEGER f; LARGE_INTEGER c; if(!f.QuadPart)QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart/f.QuadPart; }
@@ -75,13 +75,15 @@ static float width(const string& id){ float b=baseW(id); if(!b)return 0; auto s=
 struct AB{ AppP a; HWND w; bool label; };
 static bool placed(const vector<Group>& G,const string& id){ for(auto&g:G)for(auto&i:g.ids)if(i==id)return true; return false; }
 static AppP appBy(const string& id){ for(auto&a:apps)if(appId(*a)==id)return a; return 0; }
+static AppP foldInto,foldNear; static DWORD nearAt=0,restAt=0; static float restX=-1e6; // while dragging: the app or folder the dragged one will join, and the one the mouse is resting on
+static bool kidFlash(const App& f){ for(auto&a:folderApps(f))if(a->flash)return true; return false; }
 static vector<AB> buttonsOf(const AppP& a){ vector<AB> v; if(a->wins.empty()||cfg.combine) v.push_back({a,0,cfg.labels&&!a->wins.empty()}); else for(HWND h:a->wins) v.push_back({a,h,cfg.labels!=0}); return v; }
 static string hx(const void* p){ char b[32]; snprintf(b,32,"%p",p); return b; }
 struct El{ string id; float x0,x1; }; struct GR{ int g; float x0,x1; vector<El> el; }; static vector<GR> grs;
 static vector<Group> liveG; static bool useLive=false; static string dragId; static float dragX=0,grabDx=0; static AppP dragApp;
 // Works out where every item goes. Groups hug the left, the centre or the right, or float exactly where they were dropped.
 static void layout(const vector<Group>& G,const string& skip,vector<Item>& out,vector<GR>& gr){
-  out.clear(); gr.clear(); vector<AB> ab; for(auto&a:apps){ string id=appId(*a); if(id==skip||placed(G,id))continue; for(auto&b:buttonsOf(a))ab.push_back(b); }
+  out.clear(); gr.clear(); vector<AB> ab; for(auto&a:apps){ if(!a->fold.empty())continue; string id=appId(*a); if(id==skip||placed(G,id))continue; for(auto&b:buttonsOf(a))ab.push_back(b); }
   auto bw=[&](const AB& b){ return b.label?(float)cfg.labelWidth:cfg.btnWidth*styleOf(appId(*b.a)).size/100.f; }; float want=0; for(auto&b:ab)want+=bw(b)+cfg.gap;
   auto single=[&](const string& id){ if(id.compare(0,4,"app:"))return width(id); AppP a=appBy(id); if(!a||id==skip)return 0.f; float w=0; for(auto&b:buttonsOf(a))w+=bw(b)+cfg.gap; return w-cfg.gap; };
   float full=(mon.right-mon.left)/S-2*cfg.marginX,other=0; int gaps=0; for(auto&g:G){ bool any=false; for(auto&w:g.ids)if(w!="apps"){ float q=single(w); if(q)other+=q+cfg.gap; any=true; } gaps+=any?10:0; }
@@ -100,17 +102,22 @@ static void layout(const vector<Group>& G,const string& skip,vector<Item>& out,v
     gr.push_back(r); }
 }
 // Decides what dropping at cx would mean: into a group, into the app row, or a brand new spot of its own.
-static void aim(float cx){
+static void aim(float cx,bool final=false){
   vector<Group> base=cfg.groups; for(auto&g:base)g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),dragId),g.ids.end()); for(size_t i=3;i<base.size();)if(base[i].ids.empty())base.erase(base.begin()+i);else i++;
-  vector<Item> t; vector<GR> gr; layout(base,dragId,t,gr); useLive=true; liveG=base;
-  for(auto&g:gr){ if(g.el.empty()||cx<g.x0-16||cx>g.x1+16)continue;
-    if(dragApp) for(auto&e:g.el) if(e.id=="apps"&&cx>=e.x0-12&&cx<=e.x1+12){ App* before=0; for(auto&i:t) if(i.app&&!placed(base,i.owner)&&cx<(i.r.left+i.r.right)/2){ before=i.app.get(); break; } auto f=std::find(apps.begin(),apps.end(),dragApp); if(f!=apps.end())apps.erase(f); auto at=apps.end(); if(before)for(auto q=apps.begin();q!=apps.end();++q)if(q->get()==before){at=q;break;} apps.insert(at,dragApp); return; }
+  vector<Item> t; vector<GR> gr; layout(base,dragId,t,gr);
+  // The middle of an app means "put these two together", as on a phone; the space between two apps means "move it here".
+  // Apps only move aside once the mouse rests, so that the one being aimed at does not slip away.
+  if(dragApp&&!dragApp->folder){ DWORD now=GetTickCount(); if(fabsf(cx-restX)>6){ restX=cx; restAt=now; } AppP over; for(auto&i:its)if(i.app&&i.app!=dragApp&&fabsf(cx-(i.r.left+i.r.right)/2)<std::min((i.r.right-i.r.left)*.3f,cfg.iconSize*.6f))over=i.app;
+    if(over!=foldNear){ foldNear=over; nearAt=now; } foldInto=over&&(final||now-nearAt>=90)?over:0; if(over||(!final&&useLive&&now-restAt<110))return; }
+  useLive=true; liveG=base;
+  for(auto&g:gr){ if(g.el.empty()||cx<g.x0-16||cx>g.x1+(dragApp&&g.el.back().id=="apps"?32:16))continue;
+    if(dragApp) for(auto&e:g.el) if(e.id=="apps"&&cx>=e.x0-12&&cx<=e.x1+(&e==&g.el.back()?32:12)){ App* before=0; for(auto&i:its) if(i.app&&i.app!=dragApp&&!placed(base,i.owner)&&cx<(i.r.left+i.r.right)/2){ before=i.app.get(); break; } auto f=std::find(apps.begin(),apps.end(),dragApp); if(f!=apps.end())apps.erase(f); auto at=apps.end(); if(before)for(auto q=apps.begin();q!=apps.end();++q)if(q->get()==before){at=q;break;} apps.insert(at,dragApp); return; }
     size_t n=0; for(auto&e:g.el){ if(cx<(e.x0+e.x1)/2)break; n++; } auto&v=liveG[g.g].ids; auto it=n<g.el.size()?std::find(v.begin(),v.end(),g.el[n].id):v.end(); v.insert(it,dragId); return; }
   auto empty=[&](int g){ return gr[g].el.empty(); };
   if(cx<barX+50&&empty(0)){ liveG[0].ids.push_back(dragId); return; } if(cx>barX+barW-50&&empty(Z_RIGHT)){ liveG[Z_RIGHT].ids.push_back(dragId); return; } if(fabsf(cx-barX-barW/2)<26&&empty(Z_CENTER)){ liveG[Z_CENTER].ids.push_back(dragId); return; }
   Group g; g.pos=std::max(0,std::min(1000,(int)((cx-barX)/barW*1000+.5f))); g.ids={dragId}; liveG.push_back(g);
 }
-static bool appActive(const Item& i){ if(i.win) return i.win==fgWin; for(HWND h:i.app->wins) if(h==fgWin)return true; return false; }
+static bool appActive(const Item& i){ if(i.app->folder){ for(auto&a:folderApps(*i.app))for(HWND h:a->wins)if(h==fgWin)return true; return false; } if(i.win) return i.win==fgWin; for(HWND h:i.app->wins) if(h==fgWin)return true; return false; }
 static PixP picture(const wstring& p){ static std::map<wstring,PixP> c; auto i=c.find(p); if(i==c.end())i=c.insert({p,gfx::loadImage(p,128)}).first; return i->second; }
 static void fitImage(const PixP& p,float cx,float cy,float n){ float k=n/std::max(p->w,p->h),w=p->w*k,h=p->h*k; gfx::image(p,RC(cx-w/2,cy-h/2,w,h)); }
 static bool drawItem(Item& i,float dx,bool lifted){
@@ -118,12 +125,13 @@ static bool drawItem(Item& i,float dx,bool lifted){
   if(i.kind=="desktop"){ gfx::fill(RC(cx-1.5f,cy-H()*.17f,3,H()*.34f),1.5f,alpha(fg,.3f+.6f*h)); return anim; }
   if(cu&&cu->type==2){ gfx::fill(RC(cx-.75f,cy-H()*.2f,1.5f,H()*.4f),.75f,alpha(fg,.28f+.4f*h)); return anim; } if(cu&&cu->type==3){ if(lifted||h>.02f)gfx::stroke(r,cfg.btnRadius,alpha(fg,.25f*h),1); return anim; }
   if(st.bg)gfx::fill(r,cfg.btnRadius,st.bg); if(lifted)gfx::fill(r,cfg.btnRadius,alpha(cfg.accent,.30f));
-  bool act=i.app&&appActive(i); if(act) gfx::fill(r,cfg.btnRadius,cfg.active); if(h>0) gfx::fill(r,cfg.btnRadius,alpha(cfg.hover,h)); if(i.app&&i.app->flash) gfx::fill(r,cfg.btnRadius,alpha(cfg.accent,.35f)); if(i.id==downId&&!dragging) gfx::fill(r,cfg.btnRadius,alpha(cfg.hover,.8f));
-  if(i.app){ float ks=st.size/100.f; requestIcon(i.app,(int)roundf(cfg.iconSize*ks*(1+cfg.hoverZoom/100.f)*maxS)); bool lab=r.right-r.left>cfg.btnWidth*ks+4&&!i.app->wins.empty()&&cfg.labels; float z=std::min(cfg.iconSize*ks,std::min(H()-6,r.right-r.left-4)); float ic=lab?r.left+9+z/2:cx,zz=std::min(z*hz,H()-4),up=cfg.indicator?1:0; RectF q=RC(ic-zz/2,cy-zz/2-up,zz,zz); PixP own=st.icon.empty()?0:picture(st.icon);
-    if(own)fitImage(own,ic,cy-up,zz); else if(i.app->icon) gfx::image(i.app->icon,q); else { gfx::fill(q,z*.28f,alpha(fg,.18f)); gfx::text(i.app->name.substr(0,1),q,z*.5f,fg,gfx::C,600); }
+  bool act=i.app&&appActive(i); if(act) gfx::fill(r,cfg.btnRadius,cfg.active); if(h>0) gfx::fill(r,cfg.btnRadius,alpha(cfg.hover,h)); if(i.app&&(i.app->flash||(i.app->folder&&kidFlash(*i.app)))) gfx::fill(r,cfg.btnRadius,alpha(cfg.accent,.35f)); if(i.id==downId&&!dragging) gfx::fill(r,cfg.btnRadius,alpha(cfg.hover,.8f));
+  if(i.app){ float ks=st.size/100.f; if(!i.app->folder)requestIcon(i.app,(int)roundf(cfg.iconSize*ks*(1+cfg.hoverZoom/100.f)*maxS)); bool lab=r.right-r.left>cfg.btnWidth*ks+4&&!i.app->wins.empty()&&cfg.labels; float z=std::min(cfg.iconSize*ks,std::min(H()-6,r.right-r.left-4)); float ic=lab?r.left+9+z/2:cx,zz=std::min(z*hz,H()-4),up=cfg.indicator?1:0; RectF q=RC(ic-zz/2,cy-zz/2-up,zz,zz); PixP own=st.icon.empty()?0:picture(st.icon);
+    static float still; still=0; float& jn=dragging?join[i.id]:still; if(ease(jn,dragging&&dragApp&&(lifted?(bool)foldInto:foldInto==i.app)?1:0))anim=true; float zf=std::min(zz*1.24f,H()-10); if(jn>.01f){ if(!i.app->folder&&!lifted)gfx::fill(RC(ic-zf*.5f*(1+.12f*jn),cy-up-zf*.5f*(1+.12f*jn),zf*(1+.12f*jn),zf*(1+.12f*jn)),zf*.29f,alpha(fg,.24f*jn)); zz*=1-(lifted?.40f:i.app->folder?0:.34f)*jn; zf*=1+.14f*jn; q=RC(ic-zz/2,cy-zz/2-up,zz,zz); }
+    if(own)fitImage(own,ic,cy-up,zz); else if(i.app->folder)folderIcon(*i.app,RC(ic-zf/2,cy-up-zf/2,zf,zf),fg); else if(i.app->icon) gfx::image(i.app->icon,q); else { gfx::fill(q,z*.28f,alpha(fg,.18f)); gfx::text(i.app->name.substr(0,1),q,z*.5f,fg,gfx::C,600); }
     if(lab){ wstring t=!st.label.empty()?st.label:i.win?winTitle(i.win):i.app->wins.size()==1?winTitle(i.app->wins[0]):i.app->name; gfx::text(t,RectF{ic+z/2+8,r.top,r.right-8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
-    int n=i.win?1:(int)i.app->wins.size(); float& w=ind[i.id]; if(ease(w,!n?0:act?1:.38f))anim=true;
-    if(cfg.indicator&&w>.02f){ Col c=act||i.app->flash?cfg.accent:cfg.idle; float mh=cfg.markerH,t=cfg.edge?r.top+1:r.bottom-1-mh; if(cfg.indicator==3){ int k=std::min(3,std::max(1,n)); float d=mh*1.35f; for(int j=0;j<k;j++) gfx::circle(cx+(j-(k-1)/2.f)*d*1.6f,t+mh/2,d/2,c,true); } else { float l=cfg.indicator==2?(r.right-r.left)-cfg.btnRadius:cfg.markerW*w; gfx::fill(RC(cx-l/2,t,l,mh),mh/2,c); } }
+    int n=i.win?1:(int)i.app->wins.size(); if(i.app->folder)for(auto&a:folderApps(*i.app))n+=!a->wins.empty(); float& w=ind[i.id]; if(ease(w,!n?0:act?1:.38f))anim=true;
+    if(cfg.indicator&&w>.02f){ Col c=act||i.app->flash||(i.app->folder&&kidFlash(*i.app))?cfg.accent:cfg.idle; float mh=cfg.markerH,t=cfg.edge?r.top+1:r.bottom-1-mh; if(cfg.indicator==3){ int k=std::min(3,std::max(1,n)); float d=mh*1.35f; for(int j=0;j<k;j++) gfx::circle(cx+(j-(k-1)/2.f)*d*1.6f,t+mh/2,d/2,c,true); } else { float l=cfg.indicator==2?(r.right-r.left)-cfg.btnRadius:cfg.markerW*w; gfx::fill(RC(cx-l/2,t,l,mh),mh/2,c); } }
     return anim; }
   // everything else is drawn at its natural size and then scaled
   float k=i.owner=="clock"?st.size/100.f:scaleOf(i.owner),b=i.owner=="media"?30:baseW(i.owner),lw=st.label.empty()||i.owner=="media"?0:textW(st.label)+8; float ox=r.left+((r.right-r.left)-b*k-lw)/2+b*k/2; if(lw)gfx::text(st.label,RC(ox+b*k/2-4,r.top,lw+4,r.bottom-r.top),fs,fg,gfx::L,wt(),cfg.font);
@@ -220,6 +228,7 @@ static void runTarget(const wstring& t){ if(t.empty())return; HANDLE h=CreateThr
 static void click(const Item& i,float x,float y){
   string k=i.kind; if(k=="nowplaying"&&npPress(npPart(i,x))){ hotShown=true; if(popOpen()&&!popIsMenu())popClose(); return; }
   popClose(); hotShown=true;
+  if(i.app&&i.app->folder){ popPanel(folderPanel(*i.app),anchorOf(i)); return; }
   if(i.app){ AppP a=i.app; a->flash=false; if(GetKeyState(VK_SHIFT)<0||a->wins.empty()){ launchApp(a); return; } HWND t=i.win?i.win:a->wins.size()==1?a->wins[0]:0;
     if(t){ if(t==fgWin&&!IsIconic(t)) ShowWindowAsync(t,SW_MINIMIZE); else activateWin(t); } else popPreview(a,anchorOf(i)); return; }
   if(auto c=customOf(i.id)){ if(!c->target.empty())runTarget(c->target); else if(c->type==0)openSettings(4,i.id); return; }
@@ -231,7 +240,8 @@ static void click(const Item& i,float x,float y){
 }
 static void rclick(Item* i,POINT p){
   hotShown=true; gUi=cur; if(!i){ barMenu(POINT{p.x,cfg.edge?mon.top+stripH():mon.bottom-stripH()}); return; } string own=i->owner; vector<MenuItem> m;
-  if(i->app){ AppP a=i->app; HWND one=i->win; m.push_back({a->name.empty()?L"Open":a->name,[a]{launchApp(a);}}); m.push_back({L"Run as administrator",[a]{launchApp(a,true);}}); m.push_back({L"",0,true});
+  if(i->app&&i->app->folder){ AppP f=i->app; POINT at=anchorOf(*i); m.push_back({L"Rename folder",[f,at]{ string p=folderPanel(*f); folderRename(p); popPanel(p,at); }}); m.push_back({L"Open everything in it",[f]{ for(auto&a:folderApps(*f))if(a->wins.empty())launchApp(a); }}); if(cfgWhere(own)>=0)m.push_back({L"Move back to the other apps",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); }}); m.push_back({L"Customise this button",[own]{openSettings(4,own);}}); m.push_back({L"",0,true}); m.push_back({L"Ungroup",[f]{ folderDissolve(f); savePinsFromApps(); barInvalidate(); }}); }
+  else if(i->app){ AppP a=i->app; HWND one=i->win; m.push_back({a->name.empty()?L"Open":a->name,[a]{launchApp(a);}}); m.push_back({L"Run as administrator",[a]{launchApp(a,true);}}); m.push_back({L"",0,true});
     m.push_back({a->pinned?L"Unpin from taskbar":L"Pin to taskbar",[a]{ a->pinned=!a->pinned; savePinsFromApps(); refreshApps(); barInvalidate(); }});
     if(cfgWhere(own)>=0)m.push_back({L"Move back to the other apps",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); }}); m.push_back({L"Customise this button",[own]{openSettings(4,own);}});
     if(!a->wins.empty()) m.push_back({one||a->wins.size()==1?L"Close window":L"Close all windows",[a,one]{ if(one)PostMessageW(one,WM_SYSCOMMAND,SC_CLOSE,0); else for(HWND h:a->wins)PostMessageW(h,WM_SYSCOMMAND,SC_CLOSE,0); }}); }
@@ -239,8 +249,9 @@ static void rclick(Item* i,POINT p){
     m.push_back({L"Customise "+itemName(own),[own]{openSettings(4,own);}}); m.push_back({L"Remove from the bar",[own]{ cfgRemove(own); cfgSaveSoon(); barInvalidate(); settingsInvalidate(); }}); m.push_back({L"",0,true}); m.push_back({L"Barsmith settings",[]{openSettings();}}); }
   popMenu(m,anchorOf(*i));
 }
-static void drag(float x){ dragX=x; vector<Item> t; float w=0; for(auto&i:its)if(i.owner==dragId)w=std::max(w,i.r.right); float first=1e9; for(auto&i:its)if(i.owner==dragId)first=std::min(first,i.r.left); aim(x-grabDx+(w-first)/2); barInvalidate(); }
-static void dropped(){ if(useLive)cfg.groups=liveG; useLive=false; dragging=false; dragApp=0; dragId=""; downId=""; savePinsFromApps(); cfgSaveSoon(); settingsInvalidate(); barInvalidate(); }
+static AppP freshFold; static void drag(float x,bool final=false){ dragX=x; vector<Item> t; float w=0; for(auto&i:its)if(i.owner==dragId)w=std::max(w,i.r.right); float first=1e9; for(auto&i:its)if(i.owner==dragId)first=std::min(first,i.r.left); aim(x-grabDx+(w-first)/2,final); barInvalidate(); }
+static void dropped(){ if(dragApp)drag(dragX,true); join.clear(); if(useLive)cfg.groups=liveG; AppP made,to=foldInto,a=dragApp; foldInto=foldNear=0; if(to&&a){ if(to->folder)folderPut(a,to); else made=folderMake(to,a); }
+  if(made){ freshFold=made; SetTimer(gBar,15,60,0); } useLive=false; dragging=false; dragApp=0; dragId=""; downId=""; savePinsFromApps(); cfgSaveSoon(); settingsInvalidate(); barInvalidate(); }
 static void CALLBACK winEvent(HWINEVENTHOOK,DWORD ev,HWND h,LONG obj,LONG,DWORD,DWORD){
   if(obj!=OBJID_WINDOW||!h)return; if(ev==EVENT_OBJECT_SHOW){ if(shell::isTaskbar(h)) shell::keepHidden(); return; }
   if(ev==EVENT_SYSTEM_FOREGROUND) SetTimer(gBar,5,30,0);
@@ -262,7 +273,9 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_CLIPBOARDUPDATE: shelf::onClipboard(); return 0;
   case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
   case WM_TIMER:
-    if(w==11)each(checkInside); if(w==2){ shell::keepHidden(); tray::keepFirst(); each(hoverTick); each([]{ if(gUi==cur&&popOpen()){ POINT p; GetCursorPos(&p); RECT r; GetWindowRect(cur,&r); if(!PtInRect(&r,p)&&!popContains(p)&&popOpen()&&!popIsMenu()){ static DWORD out; DWORD n=GetTickCount(); if(!out||n-out>2000)out=n; if(n-out>350){ out=0; popClose(); } } } }); }
+    if(w==11){ each(checkInside); each([]{ if(dragging&&dragApp&&!dragApp->folder&&!(foldNear&&foldInto==foldNear))drag(dragX); }); }
+    if(w==15){ KillTimer(h,15); AppP f=freshFold; freshFold=0; if(f){ frame(); each([&]{ if(gUi!=cur&&views.size()>1)return; for(auto&i:its)if(i.app==f){ string p=folderPanel(*f); folderRename(p); POINT at=anchorOf(i); popPanel(p,at); break; } }); } } // a new folder opens at once, ready to be named
+    if(w==2){ shell::keepHidden(); tray::keepFirst(); each(hoverTick); each([]{ if(gUi==cur&&popOpen()){ POINT p; GetCursorPos(&p); RECT r; GetWindowRect(cur,&r); if(!PtInRect(&r,p)&&!popContains(p)&&popOpen()&&!popIsMenu()){ static DWORD out; DWORD n=GetTickCount(); if(!out||n-out>2000)out=n; if(n-out>350){ out=0; popClose(); } } } }); }
     if(w==3){ static wstring last; wstring n=fmtTime()+fmtDate(); panelTick(); musicTick(); if(shell::pollFast()|(n!=last)){ last=n; barInvalidate(); } track(); if(refreshApps())barInvalidate(); }
     if(w==4){ tray::prune(); if(shell::pollSlow())barInvalidate(); }
     if(w==14){ if(cfg.screentime)screentime::tick(); static int n; if(++n%30==0){ if(!cfg.lat.empty())weather::tick(); if(cfgWhere("screentime")>=0||cfgWhere("claude")>=0)barInvalidate(); } }
@@ -273,7 +286,7 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(w==10){ KillTimer(h,10); each(appbar); each([]{ if(!fullscreen)SetWindowPos(cur,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE); }); }
     return 0;
   case WM_MOUSEMOVE:{ if(!tracking){ TRACKMOUSEEVENT t={sizeof t,TME_LEAVE,h,0}; TrackMouseEvent(&t); tracking=true; } checkInside();
-    if(!downId.empty()&&(w&MK_LBUTTON)){ if(!dragging&&abs(GET_X_LPARAM(l)-downPt.x)>7*S){ Item* s0=0; for(auto&q:its)if(q.id==downId)s0=&q; if(s0){ dragId=s0->owner; dragApp=s0->app; float first=1e9; for(auto&q:its)if(q.owner==dragId)first=std::min(first,q.r.left); grabDx=downPt.x/S-first; dragging=true; SetCapture(h); popClose(); } } if(dragging){ drag(x); return 0; } }
+    if(!downId.empty()&&(w&MK_LBUTTON)){ if(!dragging&&abs(GET_X_LPARAM(l)-downPt.x)>7*S){ Item* s0=0; for(auto&q:its)if(q.id==downId)s0=&q; if(s0){ gUi=cur; dragId=s0->owner; dragApp=s0->app; float first=1e9; for(auto&q:its)if(q.owner==dragId)first=std::min(first,q.r.left); grabDx=downPt.x/S-first; dragging=true; SetCapture(h); popClose(); } } if(dragging){ drag(x); return 0; } }
     Item* i=at(x,y); if(i&&i->kind=="nowplaying"){ int p=npPart(*i,x); if(p!=npHot){ npHot=p; barInvalidate(); } } setHot(i?i->id:""); if(!i&&popOpen()&&!popIsMenu())popClose(); return 0; }
   case WM_CAPTURECHANGED: if(dragging)dropped(); return 0;
   case WM_MOUSELEAVE: tracking=false; checkInside(); if(!dragging)downId=""; setHot(""); barInvalidate(); return 0;
@@ -296,6 +309,10 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
 // The progress line on the bar moves a pixel at a time, so the bar is only drawn again when there is a new pixel to show.
 void musicTick(){ static int last=-1; static bool was; auto n=media::get(); bool sp=spotify::get().on; gMediaKeys=cfg.spKeys&&sp&&(!n.on||n.spotify); int at=n.on&&n.len>0?(int)(300*n.pos/n.len):-1; if(at!=last||n.playing!=was){ last=at; was=n.playing; if(cfgWhere("nowplaying")>=0)barInvalidate(); } static bool first=true; if(first){ first=false; hotkeys(true); } }
 bool barMusicAt(POINT p){ bool r=false; each([&]{ if(p.x<mon.left||p.x>=mon.right||slideTo)return; int y0=cfg.edge?mon.top:mon.bottom-stripH(); Item* i=at((p.x-mon.left)/S,(p.y-y0)/S); if(i&&i->kind=="nowplaying"&&npPart(*i,(p.x-mon.left)/S))r=true; }); return r; }
+// Dragging an app out of its folder: the bar takes over the drag, as if it had started there.
+void barDragOut(const AppP& a){ Use use_(gUi&&IsWindow(gUi)?gUi:gBar); popClose(); a->fold=L""; a->iconPx=0; POINT p; GetCursorPos(&p); float x=(p.x-mon.left)/S; dragId=appId(*a); dragApp=a; downId="a"+hx(a.get()); grabDx=cfg.btnWidth/2.f; dragX=x; dragging=true; foldInto=foldNear=0; px[downId]=x-grabDx; useLive=true; liveG=cfg.groups; SetCapture(cur); if(!(GetAsyncKeyState(VK_LBUTTON)&0x8000)){ dropped(); ReleaseCapture(); return; } aim(x); barInvalidate(); }
+void barTell(const AppP& a,POINT at){ popPreview(a,at); }
+int folderIconPx(){ return (int)ceilf(46*maxS); }
 // ---- the user's own shortcuts ---- Windows does the matching, so no other key press is seen
 const wchar_t* const kHotkeys[5]={L"Play or pause",L"Next",L"Previous",L"Volume up",L"Volume down"}; static bool refused[5],held[5];
 int& hotkeyOf(int i){ int* k[]={&cfg.spKeyPlay,&cfg.spKeyNext,&cfg.spKeyPrev,&cfg.spKeyUp,&cfg.spKeyDown}; return *k[i]; }
@@ -320,7 +337,8 @@ bool barCreate(){
   WNDCLASSW c={}; c.lpfnWndProc=proc; c.hInstance=gInst; c.hCursor=LoadCursor(0,IDC_ARROW); c.lpszClassName=L"BarsmithBar"; RegisterClassW(&c); monRect();
   hmon=MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY); gBar=cur=gUi=newBar(mon); if(!gBar)return false;
   S=GetDpiForWindow(gBar)/96.f; if(S<=0)S=1; maxS=S; views.push_back(std::make_unique<View>());
-  for(auto&p:cfg.pins){ auto a=std::make_shared<App>(); a->aumid=p.aumid;a->exe=p.exe;a->name=p.name;a->launch=p.launch;a->pinned=true; apps.push_back(a); }
+  for(auto&p:cfg.pins){ auto a=std::make_shared<App>(); a->aumid=p.aumid;a->exe=p.exe;a->name=p.name;a->launch=p.launch;a->pinned=true;a->fold=p.fold;a->folder=p.folder; apps.push_back(a); }
+  for(auto&a:apps)if(!a->fold.empty()&&!folderOf(*a))a->fold=L"";
   refreshApps(); shell::pollFast(); shell::pollSlow(); fgWin=GetForegroundWindow();
   msgCreated=RegisterWindowMessageW(L"TaskbarCreated"); msgHook=RegisterWindowMessageW(L"SHELLHOOK"); RegisterShellHookWindow(gBar);
   animEv=CreateEventW(0,TRUE,FALSE,0); CloseHandle(CreateThread(0,0,pacer,0,0,0)); leftAt=GetTickCount(); shell::takeOver(); appbar(); frame(); tray::start(); SetTimer(gBar,11,30,0);
