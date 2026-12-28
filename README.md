@@ -5,6 +5,7 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 - **Install:** run `Barsmith-Setup.exe`.
 - **Edit:** right-click an empty part of the bar and choose *Barsmith settings*.
 - **Updates:** Barsmith checks this project every 10 minutes and updates itself. You can turn that off in settings > System.
+- **Approved updates:** once an approval key is set up, Barsmith only installs updates that key has signed, so getting into the GitHub account is not enough to change your computer. The key is made in settings > System > Approve updates and stays on the laptop of whoever makes Barsmith. `tools/accept-approval.py` checks an approval before it is published.
 - **Going back:** settings > System > *Go back to an earlier version*. Every installer is kept in the `versions` folder.
 - **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
 - **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
@@ -72,5 +73,6 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/shelf.cpp` | Recent copies and screenshots (memory only) |
 | `src/devices.cpp`, `src/brightness.cpp` | Device batteries, screen brightness |
 | `src/update.cpp` | The Update button and going back to earlier versions |
+| `src/signing.cpp`, `src/signing.h` | Signing and checking updates, and the public key |
 | `src/jot.cpp` | Quick notes and to-dos |
 | `src/gfx.cpp` | Drawing helpers |

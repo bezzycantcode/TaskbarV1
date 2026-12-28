@@ -29,7 +29,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.8.1"
+#define APP_VER  L"0.9.1"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -196,4 +196,5 @@ void popClose(); bool popOpen(); bool popIsMenu(); bool popContains(POINT); App*
 void quitApp();
 bool barIdle(); bool settingsOpen();
 #define UPDATE_REPO L"https://github.com/bezzycantcode/TaskbarV1"
-namespace update { struct Old{ wstring ver,date; }; void run(bool automatic=false); void loadOld(); vector<Old> old(); void goBack(const wstring& ver); void install(const wstring& ver); void arrived();  bool busy(); wstring status(); void setStatus(const wstring&); }
+namespace update { struct Old{ wstring ver,date; }; struct Pending{ enum{ NONE,LOOKING,READY,DONE,FAILED } st=NONE; wstring ver,code; string sha; }; Pending pending(); void lookPending(); // the newest version on GitHub, for approving
+  void run(bool automatic=false); void loadOld(); vector<Old> old(); void goBack(const wstring& ver); void install(const wstring& ver); void arrived();  bool busy(); wstring status(); void setStatus(const wstring&); }
