@@ -1,5 +1,6 @@
 // The settings window. Every control writes straight into cfg and the bar updates live.
 #include "tiles.h"
+#include "signing.h"
 #include <commdlg.h>
 #include "extras.h"
 static HWND w,ed; static Canvas cv; static float S=1; static int page=0; static float scroll=0,contentH=0; static float mx=-1,my=-1; static bool down=false,clicked=false; static string act,openCol,edId; static bool edSeen; static HFONT edFont; static HBRUSH edBr; static bool changed; static RectF view; static wstring edInit; static bool confirmReset=false; static float hsvH=0;
@@ -137,12 +138,23 @@ static void pgBehave(){
   heading(L"Hiding"); toggle(L"Hide the bar when the mouse is not on it",cfg.autohide); slider("hd",L"Wait before hiding",cfg.hideDelay,0,5000,L" ms"); toggle(L"Hide during full-screen games and videos",cfg.hideFullscreen); toggle(L"Stop windows from covering the bar",cfg.reserve,L"Only when the bar does not hide itself");
   heading(L"Movement"); toggle(L"Smooth animations",cfg.animate); slider("as",L"Animation speed",cfg.animSpeed,25,400,L"%");
 }
+static bool copyText(const wstring& t){ bool ok=false; if(!OpenClipboard(w))return false; EmptyClipboard(); if(HGLOBAL g=GlobalAlloc(GMEM_MOVEABLE,(t.size()+1)*2)){ memcpy(GlobalLock(g),t.c_str(),(t.size()+1)*2); GlobalUnlock(g); ok=SetClipboardData(CF_UNICODETEXT,g)!=0; if(!ok)GlobalFree(g); } CloseClipboard(); return ok; }
+// For whoever makes Barsmith: the key that approves updates lives on this laptop only.
+static void approving(){
+  static bool open=false; static int copied=0; static wstring done; static bool failed=false; bool have=signing::haveKey(); if(rowBtn(L"Approve updates",have?L"This laptop holds the approval key":L"Only for whoever makes Barsmith",open?L"Hide":L"Show")){ open=!open; copied=0; failed=false; settingsInvalidate(); } if(!open)return;
+  if(!have){ if(rowBtn(L"   Create the approval key",failed?L"   Windows could not create it":L"   Once, on your own laptop. The secret part never leaves it",L"Create",true)){ failed=!signing::makeKey(); settingsInvalidate(); } return; }
+  if(rowBtn(L"   Public key",copied==1?L"   Copied. This half is safe to share":L"   Safe to share. It goes into Barsmith once",L"Copy")){ copied=copyText(signing::publicKey())?1:0; settingsInvalidate(); }
+  auto p=update::pending(); typedef update::Pending Q; if(rowBtn(L"   Newest version on GitHub",p.st==Q::LOOKING?L"   Looking...":p.st==Q::FAILED?L"   Could not reach it. Try again in a minute":p.st==Q::DONE?(L"   Version "+p.ver+L" is already approved").c_str():p.st==Q::READY?(L"   Version "+p.ver+L" is waiting for you").c_str():L"   Look before you approve",L"Look")){ update::lookPending(); done=L""; } if(p.st!=Q::READY)return;
+  RectF r=row(L"   Its code",L"   Approve only if you were given exactly this code"); gfx::text(p.code,RC(r.right-334,r.top,320,RW),17,TX,gfx::R,700);
+  if(rowBtn((L"   Approve version "+p.ver).c_str(),done==p.ver?L"   Approval copied. Paste it where you make Barsmith":L"   Copies the approval, ready to paste",done==p.ver?L"Copy again":L"Approve",true)){ string s=signing::sign(p.ver,p.sha); if(!s.empty()&&copyText(widen("APPROVE "+narrow(p.ver)+" "+s)))done=p.ver; else MessageBoxW(w,L"The approval could not be made or copied.",APP_NAME,MB_ICONWARNING); settingsInvalidate(); }
+}
 static void pgSystem(){
   heading(L"Barsmith"); static int su=-1; if(su<0)su=startupGet(); int o=su; toggle(L"Start when I sign in to Windows",su); if(o!=su)startupSet(su);
   if(rowBtn(L"Reset everything",confirmReset?L"Click again to confirm. Pinned apps are kept.":L"Back to how it was on day one",confirmReset?L"Confirm":L"Reset",confirmReset,0xFFC42B1C)){ if(confirmReset){ auto was=cfg; cfgDefaults(cfg); cfgKeepMine(was); changed=true; confirmReset=false; } else confirmReset=true; settingsInvalidate(); }
-  heading(L"Updates"); toggle(L"Update by itself",cfg.autoUpdate,L"Checks every 10 minutes, installs when the bar is not in use"); RectF r=row(L"GitHub link"); field("repo",RC(r.right-392,r.top+10,380,32),cfg.repo,UPDATE_REPO); { wstring st=update::status(); if(st.empty())st=wstring(L"You are on version ")+APP_VER; if(rowBtn(L"Update now",st.c_str(),update::busy()?L"Working...":L"Update",!update::busy())&&!update::busy()) update::run(); }
+  heading(L"Updates"); toggle(L"Update by itself",cfg.autoUpdate,L"Checks every 10 minutes. Turn it off on a work computer"); RectF r=row(L"GitHub link"); field("repo",RC(r.right-392,r.top+10,380,32),cfg.repo,UPDATE_REPO); { wstring st=update::status(); if(st.empty())st=wstring(L"You are on version ")+APP_VER; if(rowBtn(L"Update now",st.c_str(),update::busy()?L"Working...":L"Update",!update::busy())&&!update::busy()) update::run(); }
   if(flt.empty()){ static bool open=false; static wstring sure; if(rowBtn(L"Go back to an earlier version",L"Every version since 0.1.3 is on your GitHub. Your settings are kept too.",open?L"Hide":L"Show")){ open=!open; sure=L""; if(open)update::loadOld(); settingsInvalidate(); }
     if(open){ auto v=update::old(); if(v.empty()){ gfx::text(L"Getting the list...",RC(X+16,Y,CW,30),12.5f,DIM); Y+=36; } for(auto&o:v){ bool here=o.ver==APP_VER; if(here){ RectF q=row((L"   Version "+o.ver).c_str(),(L"   "+o.date).c_str()); gfx::text(L"You are here",RC(q.right-160,q.top,146,RW),12.5f,ac(),gfx::R,600); } else if(rowBtn((L"   Version "+o.ver).c_str(),sure==o.ver?L"   Barsmith restarts, and stops updating itself until you update again":(L"   "+o.date).c_str(),sure==o.ver?L"Confirm":L"Use this",sure==o.ver)){ if(sure==o.ver){ sure=L""; update::goBack(o.ver); } else sure=o.ver; settingsInvalidate(); } } } }
+  if(flt.empty())approving();
   heading(L"Windows taskbar"); if(rowBtn(L"Exit Barsmith",L"Brings the normal taskbar straight back",L"Exit"))PostMessageW(gBar,WM_CLOSE,0,0); r=row(L"Emergency exit",L"Works from anywhere, even if the bar is off screen"); gfx::text(L"Ctrl + Alt + Shift + B",RC(r.right-200,r.top,186,RW),12.5f,TX,gfx::R,600);
 }
 // ---- undo ----
