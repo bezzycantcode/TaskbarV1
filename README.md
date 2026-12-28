@@ -9,6 +9,21 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 - **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
 - **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
 
+## The look
+
+- **Themes** are a starting point: see-through glass that bends your wallpaper, frosted glass, plain black, plain white and more. Every colour, size and corner can be changed afterwards.
+- **Glass** (settings > Bar) can be frosted, clear or liquid, with its own blur, bend and shine.
+- **Cards** (settings > Buttons and apps) put each widget on its own rounded tile. App icons can sit on cards too, or all take one colour.
+- **Layouts** (settings > Widgets) save the whole bar under a name. Switch from the bar's right-click menu. Pinned apps are shared by all of them.
+- Drag an empty part of the bar to the top or bottom of the screen to move it.
+
+## Widgets
+
+Switch them on in settings > Widgets, then drag them where you want them.
+
+- **Time, focus and weather:** focus timer, flip clock, analogue clock, world clocks, sunrise and sunset, next hours, next days, weather card, the day at a glance, next to-dos.
+- **This computer:** processor, memory, busiest apps, storage, internet speed, quick switches, microphone, power, recycle bin.
+
 ## Folders
 - **Make one:** drag a pinned app on to the middle of another and let go. Type a name and press Enter.
 - **Add or take out:** drag an app on to a folder, or open the folder and drag the app back to the bar.

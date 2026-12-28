@@ -1,4 +1,4 @@
-#include "extras.h"
+#include "tiles.h"
 #include <ctime>
 // What is inside the Wi-Fi, volume, battery, time, date and system windows.
 #include "app.h"
@@ -72,11 +72,13 @@ static float system(){
   row(L"Processor",s.cpu,std::to_wstring(s.cpu)+L"%"); MEMORYSTATUSEX m={sizeof m}; GlobalMemoryStatusEx(&m); wchar_t b[96]; swprintf(b,96,L"%.1f of %.1f GB",(m.ullTotalPhys-m.ullAvailPhys)/1073741824.0,m.ullTotalPhys/1073741824.0); row(L"Memory",s.ram,b); ULARGE_INTEGER a,t; if(GetDiskFreeSpaceExW(L"C:\\",&a,&t,0)&&t.QuadPart){ swprintf(b,96,L"%.0f GB free",a.QuadPart/1073741824.0); row(L"Storage",(int)(100-a.QuadPart*100/t.QuadPart),b); }
   ULONGLONG u=GetTickCount64()/60000; gfx::text(L"On for "+(u>=1440?std::to_wstring(u/1440)+L" d ":L"")+std::to_wstring(u/60%24)+L" h "+std::to_wstring(u%60)+L" min",RC(M,y-4,w,22),12.5f,dim); return link(y+24,L"Task Manager",L"taskmgr.exe"); }
 #include "panels_widgets.inl"
+#include "panels_sys.inl"
+#include "panels_time.inl"
 
-float panelWidth(const string& id){ if(id.compare(0,5,"fold:")==0)return folderW(id); return id=="start"?620:id=="nowplaying"?(setup?380:340):id=="search"?600:id=="notifications"||id=="shelf"?380:id=="notes"||id=="todo"?360:id=="network"||id=="volume"||id=="time"||id=="screentime"||id=="weather"?348:id=="calendar"?300:id=="claude"?300:308; }
-bool panelKeys(const string& id){ return (id.compare(0,5,"fold:")==0&&naming)||id=="start"||id=="search"||id=="nowplaying"||id=="notes"||id=="todo"||(id=="weather"&&(cfg.lat.empty()||editTown))||(id=="network"&&!sel.empty()); }
-bool panelLively(const string& id){ return id=="time"||id=="nowplaying"||id=="notifications"; }
-void panelOpened(const string& id){ act=""; if(id.compare(0,5,"fold:")==0)folderOpened(id); if(id=="network"){ sel=L"";pw.clear();scroll=0; net::refresh(true);} if(id=="volume")audio::load(); if(id=="battery"){ power::refreshLevel(); pmode=power::mode(); devices::refresh(); } if(id=="brightness")power::refreshLevel();
+float panelWidth(const string& id){ if(id.compare(0,5,"fold:")==0)return folderW(id); if(auto t=tilePanel(id))return t->panelW; return id=="start"?620:id=="nowplaying"?(setup?380:340):id=="search"?600:id=="notifications"||id=="shelf"?380:id=="notes"||id=="todo"?360:id=="network"||id=="volume"||id=="time"||id=="screentime"||id=="weather"?348:id=="calendar"?300:id=="claude"?300:308; }
+bool panelKeys(const string& id){ return (id.compare(0,5,"fold:")==0&&naming)||(tilePanel(id)&&tilePanel(id)->panelKeys)||id=="start"||id=="search"||id=="nowplaying"||id=="notes"||id=="todo"||(id=="weather"&&(cfg.lat.empty()||editTown))||(id=="network"&&!sel.empty()); }
+bool panelLively(const string& id){ auto t=tilePanel(id); return (t&&t->panelLively)||id=="time"||id=="nowplaying"||id=="notifications"; }
+void panelOpened(const string& id){ act=""; if(auto t=tilePanel(id))if(t->panelOpen)t->panelOpen(); if(id.compare(0,5,"fold:")==0)folderOpened(id); if(id=="network"){ sel=L"";pw.clear();scroll=0; net::refresh(true);} if(id=="volume")audio::load(); if(id=="battery"){ power::refreshLevel(); pmode=power::mode(); devices::refresh(); } if(id=="brightness")power::refreshLevel();
   if(id=="start"||id=="search"){ sq=L"";ssel=sscroll=0;allApps=powerMenu=false;searchOnly=id=="search"; finder::query(L"recent files",8); } if(id=="notifications"){ nscroll=0; notif::markRead(); barInvalidate(); } if(id=="screentime")sure=false; if(id=="weather"){ editTown=false; townQ=L""; weather::tick(); } if(id=="nowplaying")musicOpened(); if(id=="shelf")shs=0; if(id=="notes"||id=="todo"){ static string was; if(was!=id||jotEdit){ jotQ=L""; jotEdit=0; } was=id; jotS=0; } }
 float panelRun(const string& id,float w,In& in){ I=&in; W=w; fg=popFg(); dim=alpha(fg,.62f); line=alpha(fg,.10f); card=alpha(fg,.09f); hv=alpha(fg,.08f); in.wantKeys=false;
-  return id=="network"?wifi():id=="volume"?volume():id=="battery"?battery():id=="time"?timeP():id=="calendar"?datePanel():id=="start"||id=="search"?startP():id=="nowplaying"?musicP():id=="notifications"?notesP():id=="screentime"?screenP():id=="shelf"?shelfP():id=="weather"?weatherP():id=="brightness"?brightP():id=="claude"?claudeP():id=="notes"?jotP():id=="todo"?todoP():id.compare(0,5,"fold:")==0?folderP(id):system(); }
+  if(auto t=tilePanel(id))return t->panelRun(); return id=="network"?wifi():id=="volume"?volume():id=="battery"?battery():id=="time"?timeP():id=="calendar"?datePanel():id=="start"||id=="search"?startP():id=="nowplaying"?musicP():id=="notifications"?notesP():id=="screentime"?screenP():id=="shelf"?shelfP():id=="weather"?weatherP():id=="brightness"?brightP():id=="claude"?claudeP():id=="notes"?jotP():id=="todo"?todoP():id.compare(0,5,"fold:")==0?folderP(id):system(); }

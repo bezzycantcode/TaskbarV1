@@ -29,7 +29,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.6.2"
+#define APP_VER  L"0.7.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -53,12 +53,15 @@ struct Config {
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
   int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit; wstring town,lat,lon,claudeStart,spotifyId;
   int spCover,spGlass,spText,spKeys,spInside,spVolume,spKeyPlay,spKeyNext,spKeyPrev,spKeyUp,spKeyDown;
+  // the look: glass (0 off, 1 frosted, 2 clear, 3 liquid), cards behind widgets (0 none, 1 filled, 2 outlined), app icons (0 as they are, 1 on cards, 2 one colour)
+  int glass,glassBlur,glassBend,glassShine,glassPanels; int tiles; Col tileBg,tileLine; int tileRadius,tileGap,appLook;
+  int focusLen,focusBreak,focusRounds; wstring cities,profile; // cities = "Name=Windows zone key;..." for the world clocks
   vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs;
   vector<Pin> pins;
 };
 extern Config cfg;
 struct WidgetInfo { const char* id; const wchar_t* name; const wchar_t* desc; };
-extern const vector<WidgetInfo> kWidgets;
+extern vector<WidgetInfo> kWidgets;
 const wchar_t* widgetName(const string& id);
 extern const vector<const wchar_t*> kThemes;
 void applyTheme(int i);
@@ -104,8 +107,12 @@ namespace gfx {
   enum Icon{ PREV,NEXT,PLAY,PAUSE,SHUFFLE,REPEAT,REPEAT1,VOLUME,MUTE,NOTE,SLIDERS,BACK,FORWARD,PLUS,SEARCH,CLEAR,HEART,CLOCK,BARS };
   void icon(Icon i,float cx,float cy,float size,Col c,float w=1.5f);
   struct Tint{ bool ok=false; Col top=0,bottom=0,accent=0; }; Tint tint(const PixP& cover,bool dark); // a background and accent taken from a cover; accent 0 = a grey cover
-  PixP frost(RECT screen);
+  PixP frost(RECT screen); float scale(); // pixels per unit of the canvas being drawn
   PixP fromHBITMAP(HBITMAP b); PixP fromHICON(HICON i,int size);
+}
+namespace glass { // glass.cpp; the rest of it is in tiles.h
+  bool on(); void behind(HWND w,RECT where); bool panel(RECT screen,RectF r,float rad); // behind = take the picture of the screen a window will float over
+  PixP sample(const Config& look,int w,int h,RECT bar,float rad,float scale);          // a small landscape with that look's glass over it
 }
 inline RectF RC(float x,float y,float w,float h){ return RectF{x,y,x+w,y+h}; }
 inline bool inR(const RectF&r,float x,float y){ return x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom; }
