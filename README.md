@@ -9,6 +9,16 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 - **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
 - **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
 
+## Music
+Songs play inside Barsmith, without the Spotify app. This needs Spotify Premium and Microsoft Edge WebView2, which Windows 11 already has. Without them, Barsmith controls the Spotify app instead.
+
+- **Connect:** click the music note on the bar, then *Connect Spotify*, and follow the three steps. In Spotify's developer page, tick **Web API** and **Web Playback SDK**.
+- **Connected with an older version?** Click *Allow* at the top of the music window once.
+- **Search:** open the music window and start typing. Your own playlists come first, then all of Spotify.
+- **Keyboard:** Tab and the arrow keys move, Enter plays, Esc goes back. Media keys and your own shortcuts work everywhere (music window > sliders button).
+
+The music window is modelled on [Aux](https://github.com/ahizechi/Aux); see `THIRD-PARTY.md`.
+
 Settings live in `%APPDATA%\Barsmith\settings.txt`.
 
 ## Building it
@@ -26,10 +36,12 @@ On Ubuntu: `sudo apt install g++-mingw-w64-x86-64-posix nsis`, then `./build.sh`
 | `src/shell.cpp` | Hiding and restoring the Windows taskbar; volume, Wi-Fi, battery |
 | `src/tray.cpp` | Hidden icons (Discord, Steam and so on) |
 | `src/startmenu.cpp` | The Windows key |
-| `src/panels_widgets.inl` | Start menu, search, music, weather, notifications, screen time, shelf, brightness and Claude windows |
+| `src/panels_widgets.inl` | Start menu, search, weather, notifications, screen time, shelf, brightness and Claude windows |
 | `src/finder.cpp` | File and app index, and understanding what you typed |
 | `src/winrt.cpp` | What is playing, and Windows notifications |
-| `src/spotify.cpp` | Signing in to Spotify and picking songs |
+| `src/spotify.cpp` | Signing in to Spotify, playlists, search, and what plays |
+| `src/engine.cpp` | Spotify's own web player in a hidden WebView2, so songs play inside Barsmith |
+| `src/panels_music.inl` | The music window |
 | `src/screentime.cpp` | Time per app and website (saved on the laptop only) |
 | `src/weather.cpp` | Weather from Open-Meteo |
 | `src/shelf.cpp` | Recent copies and screenshots (memory only) |

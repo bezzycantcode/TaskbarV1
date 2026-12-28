@@ -55,7 +55,7 @@ void applyTheme(int i){
 }
 void cfgDefaults(Config& c){
   c=Config();
-  c.edge=0;c.labelWidth=150;c.previews=1;c.clock24=1;c.seconds=0;c.showDate=1;c.showDay=0;c.dateFormat=L"";
+  c.spCover=c.spGlass=0;c.spText=c.spKeys=c.spInside=1;c.spVolume=60;c.spKeyPlay=c.spKeyNext=c.spKeyPrev=c.spKeyUp=c.spKeyDown=0; c.edge=0;c.labelWidth=150;c.previews=1;c.clock24=1;c.seconds=0;c.showDate=1;c.showDay=0;c.dateFormat=L"";
   c.startIcon=0;c.batteryText=0;c.volumeText=0;c.volumeStep=2;c.reserve=1;c.autohide=1;c.hideFullscreen=1;c.animate=1;c.autoUpdate=1;c.allScreens=1;c.level=5;
   c.panelMatch=1;c.panelBg=0xFF15171C;c.panelFg=0xFFF4F6FA;c.panelOpacity=96;c.panelRadius=16;c.panelBorder=1;c.glyph=100;c.hoverZoom=8;c.hideDelay=350;c.animSpeed=100;c.markerW=16;c.markerH=3;c.tooltips=1;c.stack=1;c.ownStart=1;c.winKey=1;c.clockStyle=0;c.shelf=1;c.screentime=1;c.fahrenheit=0;c.weekNums=1;
   c.groups.resize(3); c.groups[Z_LEFT].ids={"weather","nowplaying"}; c.groups[Z_CENTER].ids={"start","apps"}; c.groups[Z_RIGHT].ids={"todo","notes","tray","notifications","network","volume","battery","clock"};
@@ -74,7 +74,7 @@ struct Field{ const char* k; int Config::*i; Col Config::*c; wstring Config::*s;
 #define SS(n) {#n,0,0,&Config::n,0,0}
 static const Field F[]={ I(edge,0,1),I(height,24,120),I(marginX,0,600),I(marginY,0,60),I(radius,0,60),I(fit,0,1),CC(bg),CC(bg2),I(gradient,0,1),CC(border),I(borderW,0,6),CC(fg),CC(accent),CC(idle),CC(hover),CC(active),
  I(btnRadius,0,40),I(iconSize,12,96),I(btnWidth,20,140),I(gap,0,30),I(pad,0,40),SS(font),I(fontSize,8,28),I(bold,0,1),I(labels,0,1),I(labelWidth,60,400),I(combine,0,1),I(indicator,0,3),I(previews,0,1),
- I(clock24,0,1),I(seconds,0,1),I(showDate,0,1),I(showDay,0,1),SS(dateFormat),I(startIcon,0,3),SS(startImage),SS(repo),I(autoUpdate,0,1),I(allScreens,0,1),I(level,0,1000),I(panelMatch,0,1),CC(panelBg),CC(panelFg),I(panelOpacity,15,100),I(panelRadius,0,40),I(panelBorder,0,1),I(glyph,50,250),I(hoverZoom,0,60),I(hideDelay,0,5000),I(animSpeed,25,400),I(markerW,2,60),I(markerH,1,12),I(tooltips,0,1),I(stack,0,1),SS(timeFormat),I(ownStart,0,1),I(winKey,0,1),I(clockStyle,0,4),I(shelf,0,1),I(screentime,0,1),I(fahrenheit,0,1),I(weekNums,0,1),SS(town),SS(lat),SS(lon),SS(claudeStart),SS(spotifyId),I(batteryText,0,1),I(volumeText,0,1),I(volumeStep,1,20),I(reserve,0,1),I(autohide,0,1),I(hideFullscreen,0,1),I(animate,0,1)};
+ I(clock24,0,1),I(seconds,0,1),I(showDate,0,1),I(showDay,0,1),SS(dateFormat),I(startIcon,0,3),SS(startImage),SS(repo),I(autoUpdate,0,1),I(allScreens,0,1),I(level,0,1000),I(panelMatch,0,1),CC(panelBg),CC(panelFg),I(panelOpacity,15,100),I(panelRadius,0,40),I(panelBorder,0,1),I(glyph,50,250),I(hoverZoom,0,60),I(hideDelay,0,5000),I(animSpeed,25,400),I(markerW,2,60),I(markerH,1,12),I(tooltips,0,1),I(stack,0,1),SS(timeFormat),I(ownStart,0,1),I(winKey,0,1),I(clockStyle,0,4),I(shelf,0,1),I(screentime,0,1),I(fahrenheit,0,1),I(weekNums,0,1),SS(town),SS(lat),SS(lon),SS(claudeStart),SS(spotifyId),I(spCover,0,1),I(spGlass,0,1),I(spText,0,1),I(spKeys,0,1),I(spInside,0,1),I(spVolume,0,100),I(spKeyPlay,0,65535),I(spKeyNext,0,65535),I(spKeyPrev,0,65535),I(spKeyUp,0,65535),I(spKeyDown,0,65535),I(batteryText,0,1),I(volumeText,0,1),I(volumeStep,1,20),I(reserve,0,1),I(autohide,0,1),I(hideFullscreen,0,1),I(animate,0,1)};
 static vector<string> split(const string& s,char d){ vector<string> v; string t; std::stringstream ss(s); while(std::getline(ss,t,d)) v.push_back(t); return v; }
 static bool readAll(const wstring& p,string& out){ HANDLE h=CreateFileW(p.c_str(),GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,0,0); if(h==INVALID_HANDLE_VALUE)return false; char b[4096]; DWORD n; while(ReadFile(h,b,sizeof b,&n,0)&&n) out.append(b,n); CloseHandle(h); return true; }
 bool cfgLoad(const wstring& path){ string all; return readAll(path,all)&&cfgParse(all); }
@@ -105,6 +105,7 @@ bool cfgParse(const string& all){
   if(keep.level<5&&gotZone){ auto has=[&](const char* i){ for(auto&g:keep.groups)for(auto&x:g.ids)if(x==i)return true; return false; }; for(auto i:{"notes","todo"}) if(!has(i)){ auto&v=keep.groups[2].ids; v.insert(v.begin(),i); } } keep.level=5;
   cfg=keep; return true;
 }
+void cfgKeepMine(const Config& was){ cfg.pins=was.pins; cfg.repo=was.repo; cfg.spotifyId=was.spotifyId; cfg.town=was.town; cfg.lat=was.lat; cfg.lon=was.lon; cfg.spKeys=was.spKeys; cfg.spInside=was.spInside; cfg.spVolume=was.spVolume; cfg.spKeyPlay=was.spKeyPlay; cfg.spKeyNext=was.spKeyNext; cfg.spKeyPrev=was.spKeyPrev; cfg.spKeyUp=was.spKeyUp; cfg.spKeyDown=was.spKeyDown; }
 string cfgText(bool pins){
   string o="# barsmith settings v4 - you can edit this by hand; colours are #AARRGGBB (AA = opacity)\r\n"; char b[96];
   for(auto&f:F){ o+=f.k; o+="="; if(f.i)o+=std::to_string(cfg.*f.i); else if(f.c){ snprintf(b,96,"#%08X",cfg.*f.c); o+=b; } else o+=narrow(clean(cfg.*f.s)); o+="\r\n"; }

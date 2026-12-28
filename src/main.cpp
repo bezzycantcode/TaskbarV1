@@ -1,4 +1,4 @@
-#include "app.h"
+#include "extras.h"
 HINSTANCE gInst;
 int WINAPI wWinMain(HINSTANCE i,HINSTANCE,PWSTR cmd,int){
   gInst=i; wstring c=cmd?cmd:L""; CoInitializeEx(0,COINIT_APARTMENTTHREADED);
@@ -13,5 +13,5 @@ int WINAPI wWinMain(HINSTANCE i,HINSTANCE,PWSTR cmd,int){
   if(CreateProcessW(exe,&cl[0],0,0,FALSE,CREATE_BREAKAWAY_FROM_JOB,0,0,&si,&pi)||CreateProcessW(exe,&cl[0],0,0,FALSE,0,0,0,&si,&pi)){ CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
   if(!barCreate())return 1; if(c.find(L"--updated")!=wstring::npos){ update::setStatus(wstring(L"Updated to version ")+APP_VER); openSettings(8); } else if(first||c.find(L"--settings")!=wstring::npos)openSettings();
   MSG m; while(GetMessageW(&m,0,0,0)>0){ TranslateMessage(&m); DispatchMessageW(&m); }
-  void winrtQuit(); winrtQuit(); TerminateProcess(GetCurrentProcess(),0); return 0; // everything is saved and restored by now; do not wait for the icon thread
+  void winrtQuit(); winrtQuit(); spotify::quit(); TerminateProcess(GetCurrentProcess(),0); return 0; // everything is saved and restored by now; do not wait for the icon thread
 }

@@ -18,10 +18,10 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "0.4.0.0"
+VIProductVersion "0.5.0.0"
 VIAddVersionKey "ProductName" "Barsmith"
 VIAddVersionKey "FileDescription" "Barsmith installer"
-VIAddVersionKey "FileVersion" "0.4.0"
+VIAddVersionKey "FileVersion" "0.5.0"
 !define UK "Software\Microsoft\Windows\CurrentVersion\Uninstall\Barsmith"
 !insertmacro GetParameters
 !insertmacro GetOptions
@@ -47,7 +47,7 @@ Section "Barsmith (required)"
   CreateShortcut "$SMPROGRAMS\Barsmith\Barsmith settings.lnk" "$INSTDIR\Barsmith.exe" "--settings"
   CreateShortcut "$SMPROGRAMS\Barsmith\Bring back Windows taskbar.lnk" "$INSTDIR\Barsmith.exe" "--restore"
   WriteRegStr HKCU "${UK}" "DisplayName" "Barsmith"
-  WriteRegStr HKCU "${UK}" "DisplayVersion" "0.4.0"
+  WriteRegStr HKCU "${UK}" "DisplayVersion" "0.5.0"
   WriteRegStr HKCU "${UK}" "Publisher" "Barsmith"
   WriteRegStr HKCU "${UK}" "DisplayIcon" "$INSTDIR\Barsmith.exe"
   WriteRegStr HKCU "${UK}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

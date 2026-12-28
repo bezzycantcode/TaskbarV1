@@ -29,7 +29,7 @@ typedef unsigned int Col;              // 0xAARRGGBB
 typedef D2D1_RECT_F RectF;
 
 #define APP_NAME L"Barsmith"
-#define APP_VER  L"0.4.0"
+#define APP_VER  L"0.5.0"
 
 // ---------- settings ----------
 enum { Z_LEFT, Z_CENTER, Z_RIGHT };
@@ -52,6 +52,7 @@ struct Config {
   int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
   int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit,weekNums; wstring town,lat,lon,claudeStart,spotifyId;
+  int spCover,spGlass,spText,spKeys,spInside,spVolume,spKeyPlay,spKeyNext,spKeyPrev,spKeyUp,spKeyDown;
   vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs;
   vector<Pin> pins;
 };
@@ -61,7 +62,7 @@ extern const vector<WidgetInfo> kWidgets;
 const wchar_t* widgetName(const string& id);
 extern const vector<const wchar_t*> kThemes;
 void applyTheme(int i);
-void cfgDefaults(Config& c);
+void cfgDefaults(Config& c); void cfgKeepMine(const Config& was); // what belongs to the person and not to a design
 bool cfgLoad(const wstring& path);
 string cfgText(bool pins); bool cfgParse(const string& text);
 void cfgPlace(const string& id,int group,int at=-1); void cfgRemove(const string& id); int cfgWhere(const string& id);
@@ -99,7 +100,11 @@ namespace gfx {
   float measure(const wstring& t,float size,int weight=400,const wstring& font=L"");
   void clip(RectF r); void unclip();
   void offset(float dx,float dy); void zoom(float cx,float cy,float k);
-  PixP loadImage(const wstring& path,int maxSize=256);
+  PixP loadImage(const wstring& path,int maxSize=256); PixP loadImage(const void* data,size_t n,int maxSize);
+  enum Icon{ PREV,NEXT,PLAY,PAUSE,SHUFFLE,REPEAT,REPEAT1,VOLUME,MUTE,NOTE,SLIDERS,BACK,FORWARD,PLUS,SEARCH,CLEAR,HEART,CLOCK,BARS };
+  void icon(Icon i,float cx,float cy,float size,Col c,float w=1.5f);
+  struct Tint{ bool ok=false; Col top=0,bottom=0,accent=0; }; Tint tint(const PixP& cover,bool dark); // a background and accent taken from a cover; accent 0 = a grey cover
+  PixP frost(RECT screen);
   PixP fromHBITMAP(HBITMAP b); PixP fromHICON(HICON i,int size);
 }
 inline RectF RC(float x,float y,float w,float h){ return RectF{x,y,x+w,y+h}; }
@@ -160,9 +165,16 @@ struct MenuItem { wstring text; std::function<void()> fn; bool sep=false; };
 void popMenu(vector<MenuItem> items,POINT anchor);
 void popTip(const wstring& t,POINT anchor);
 void popPreview(AppP app,POINT anchor);
-void popPanel(const string& id,POINT anchor); bool popJustClosed(const string& id); bool popFrame(); void popRedraw();
-struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; float maxH=900; vector<int> keys; wstring chars; bool enter=false; std::function<void()> after; bool wantKeys=false; };
+void popPanel(const string& id,POINT anchor); bool popJustClosed(const string& id); bool popFrame(); void popRedraw(); void popEscSeen(); void popGlass();
+struct In{ float mx=-1,my=-1; bool down=false,clicked=false; int wheel=0; float maxH=900; vector<int> keys; wstring chars; bool enter=false; int combo=0; std::function<void()> after; bool wantKeys=false; };
 float panelRun(const string& id,float W,In& in); float panelWidth(const string& id); void panelOpened(const string& id); void panelTick(); bool panelLively(const string& id);
+bool panelLook(const string& id,RectF r,float rad); // draws the panel's own background; false = use the normal one
+float panelGlass(const string& id); // how tall a picture of the screen behind it the panel wants, 0 = none
+void panelBehind(const PixP&); bool panelBack(const string& id); // Esc: false = close the window
+bool barMusicAt(POINT); void musicTick(); // the music widget's own buttons; its progress line
+void hotkeys(bool on); bool hotkeyRefused(int i); wstring comboName(int c); extern const wchar_t* const kHotkeys[5]; int& hotkeyOf(int i);
+extern std::atomic<int> gKeysAll; // 1 = the open window also wants Tab, arrows and the like; 2 = it is recording a shortcut
+extern std::atomic<bool> gMediaKeys; // the keyboard's play, next and previous keys come to us
 extern std::atomic<HWND> gKeysTo; // the window that should receive typing, whatever Windows considers active
 bool panelKeys(const string& id); void popFocus();
 Col popFg(); Col popBg();
