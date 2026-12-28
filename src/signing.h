@@ -1,7 +1,7 @@
 // Approved updates. Whoever makes Barsmith holds a secret key on their own laptop; this is its public half. Barsmith only installs what that key has signed.
 #pragma once
 #include "app.h"
-#define UPDATE_KEY ""  // base64; empty = not set up yet, updates are not checked
+#define UPDATE_KEY "Ypfp/ZzhQjhmJPQs95/WBK1QEkYOEMvxtnIM9G6cOh068ypAecOAhzVc3NwSpd9taYXc3IurZo4c7iFNcpkbdQ=="  // base64; empty = updates are not checked
 struct OldHash{ const wchar_t* ver; const char* sha; };
 // Versions from before signing, as they were published. Going back to one of them is allowed only if it is still exactly this file.
 static const OldHash kOldHashes[]={
@@ -21,6 +21,7 @@ static const OldHash kOldHashes[]={
  {L"0.6.2","c02ca647d42bcc6dc021f27b8a875ff5f20810b0a238b7724f8213d7cdfe9cfe"},
  {L"0.7.0","d0dd3c2593a5b89a9b6f1c4b893fe41165ecdc920dad36976a8c9a1caff73a17"},
  {L"0.8.0","4ed0c3c90495da0c159e42bf11f5117e87a482fbf54dcef331a204af726c7f8a"},
+ {L"0.9.0","467baf38b266c857fbeea1142f455b41f667e8a10313d0fa3725078e2f7bf5b3"},
 };
 namespace signing {
   bool wanted();                                                            // this build checks signatures
