@@ -5,7 +5,7 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 - **Install:** run `Barsmith-Setup.exe`.
 - **Edit:** right-click an empty part of the bar and choose *Barsmith settings*.
 - **Updates:** Barsmith checks this project every 10 minutes and updates itself. You can turn that off in settings > System.
-- **Approved updates:** once an approval key is set up, Barsmith only installs updates that key has signed, so getting into the GitHub account is not enough to change your computer. The key is made in settings > System > Approve updates and stays on the laptop of whoever makes Barsmith. `tools/accept-approval.py` checks an approval before it is published.
+- **Approved updates:** once an approval key is set up, Barsmith only installs updates that key has signed, so getting into the GitHub account is not enough to change your computer. The key is made in settings > System > Approve updates and stays on the laptop of whoever makes Barsmith. `tools/accept-approval.py` checks an approval before it is published. After publishing a version, give its maker the code (the first 20 characters of the SHA-256 of its installer) to compare; nobody gets the version until its `signature.txt` is published.
 - **Going back:** settings > System > *Go back to an earlier version*. Every installer is kept in the `versions` folder.
 - **Exit:** right-click the bar and choose *Exit*, or press `Ctrl + Alt + Shift + B`.
 - **If the Windows taskbar ever goes missing:** Start menu > Barsmith > *Bring back Windows taskbar*.
@@ -23,7 +23,7 @@ A fully editable taskbar for Windows 10 and 11 (64-bit). It replaces the Windows
 Switch them on in settings > Widgets, then drag them where you want them.
 
 - **Time, focus and weather:** focus timer, flip clock, analogue clock, world clocks, sunrise and sunset, next hours, next days, weather card, the day at a glance, next to-dos.
-- **This computer:** processor, memory, busiest apps, storage, internet speed, quick switches, microphone, power, recycle bin.
+- **This computer:** processor, memory, busiest apps, Task Manager, storage, internet speed, quick switches, microphone, power, recycle bin.
 
 ## Laptop settings
 

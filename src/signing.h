@@ -22,6 +22,7 @@ static const OldHash kOldHashes[]={
  {L"0.7.0","d0dd3c2593a5b89a9b6f1c4b893fe41165ecdc920dad36976a8c9a1caff73a17"},
  {L"0.8.0","4ed0c3c90495da0c159e42bf11f5117e87a482fbf54dcef331a204af726c7f8a"},
  {L"0.9.0","467baf38b266c857fbeea1142f455b41f667e8a10313d0fa3725078e2f7bf5b3"},
+ {L"0.9.1","7928c7c6d5f925363fc353edf426c5ee93ffec99b00bcb29b218d5b56df2d7ec"},
 };
 namespace signing {
   bool wanted();                                                            // this build checks signatures

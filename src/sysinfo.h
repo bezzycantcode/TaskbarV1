@@ -18,5 +18,5 @@ namespace sys {
   void doPower(int what);                    // 0 lock, 1 sleep, 2 restart, 3 shut down, 4 sign out
   wstring size(unsigned long long b); wstring speed(float b); wstring percent(float p); wstring upFor();
   void curve(RectF r,const vector<float>& v,float top,Col c,bool area=true); // like tl::spark, but drawn piece by piece: the pointed corners of one long line shoot out sideways where it turns sharply
-  enum Sym{ CHIP,MEM,DISK,WIFI,BT,MOON,MICRO,CUP,POWER,TRASH,LOCK,RESTART,LEAVE,DOWN,UP,MORE }; void sym(Sym s,float x,float y,float z,Col c,bool off=false,float w=0); // tiles_sys.cpp; z = size, off = crossed out
+  enum Sym{ CHIP,MEM,DISK,WIFI,BT,MOON,MICRO,CUP,POWER,TRASH,LOCK,RESTART,LEAVE,DOWN,UP,MORE,PULSE }; void sym(Sym s,float x,float y,float z,Col c,bool off=false,float w=0); // tiles_sys.cpp; z = size, off = crossed out
 }

@@ -1,4 +1,4 @@
-// The system tiles: processor, memory, busiest apps, storage, internet speed, quick switches, microphone, power and recycle bin.
+// The system tiles: processor, memory, busiest apps, Task Manager, storage, internet speed, quick switches, microphone, power and recycle bin.
 #include "sysinfo.h"
 #include <thread>
 float procPanel(bool mem); float storagePanel(); float speedPanel(); float quickPanel(); float powerPanel(); void sysOpened(); // panels_sys.inl
@@ -22,6 +22,7 @@ void sym(Sym s,float x,float y,float z,Col c,bool off,float w){
   case LEAVE: poly({{13.5f,4},{5,4},{5,20},{13.5f,20}},false); ln(10,12,20.4f,12); poly({{16.4f,7.8f},{20.6f,12},{16.4f,16.2f}},false); break;
   case DOWN: ln(12,4,12,19); poly({{6,13.4f},{12,19.4f},{18,13.4f}},false); break;
   case UP: ln(12,5,12,20); poly({{6,10.6f},{12,4.6f},{18,10.6f}},false); break;
+  case PULSE: box(2.8f,4,21.2f,20,3,false); poly({{5.8f,12.6f},{8.8f,12.6f},{11,8},{13.6f,16.2f},{15.4f,12.6f},{18.2f,12.6f}},false); break;
   case MORE: poly({{7,14.6f},{12,9.4f},{17,14.6f}},false); break; }
   if(off)ln(4,4,20.4f,20.4f); }
 void curve(RectF r,const vector<float>& v,float top,Col c,bool area){ size_t n=v.size(); if(n<2||top<=0)return; vector<D2D1_POINT_2F> p; for(size_t i=0;i<n;i++)p.push_back({r.left+(r.right-r.left)*i/(n-1),r.bottom-(r.bottom-r.top)*std::max(0.f,std::min(1.f,v[i]/top))}); for(size_t i=1;i<n;i++)gfx::line(p[i-1].x,p[i-1].y,p[i].x,p[i].y,c,1.7f); if(area){ p.push_back({r.right,r.bottom}); p.push_back({r.left,r.bottom}); gfx::poly(p,alpha(c,.18f),true); } }
@@ -37,7 +38,8 @@ static void dial(const TileIn& in,int p,Sym s,const wchar_t* name){
 static void cpuDraw(const TileIn& in){ need(CPU); dial(in,get()->cpu,CHIP,L"CPU"); } static void ramDraw(const TileIn& in){ need(CPU); dial(in,get()->ram,MEM,L"RAM"); }
 static wstring cpuTip(){ auto s=get(); return L"Processor "+std::to_wstring(s->cpu)+L"%"; } static wstring ramTip(){ auto s=get(); return L"Memory: "+size(s->memUsed)+L" of "+size(s->memAll); }
 static bool cpuTick(){ static wstring w; need(CPU); return dif(w,std::to_wstring(get()->cpu)); } static bool ramTick(){ static wstring w; need(CPU); return dif(w,std::to_wstring(get()->ram)); }
-static void taskMenu(vector<MenuItem>& m){ m.push_back({L"Task Manager",[]{ ShellExecuteW(0,0,L"taskmgr.exe",0,0,SW_SHOWNORMAL); }}); }
+static void openTasks(){ std::thread([]{ CoInitializeEx(0,COINIT_APARTMENTTHREADED); ShellExecuteW(0,0,L"taskmgr.exe",0,0,SW_SHOWNORMAL); CoUninitialize(); }).detach(); }
+static void taskMenu(vector<MenuItem>& m){ m.push_back({L"Task Manager",[]{ openTasks(); }}); }
 // ---- busiest apps ----
 static float topW(float h){ return 118+std::min(60.f,inner(h)*.9f); }
 static void topDraw(const TileIn& in){
@@ -70,12 +72,13 @@ static void togDraw(const TileIn& in){ need(QUICK|MIC); RectF r=in.r; float cw=(
 static bool togClick(float x,RectF r){ int i=togAt(x,r); if(i==5)return false; quickPress(i); return true; }
 static bool togTick(){ static wstring w; need(QUICK|MIC); wstring t; for(int i=0;i<5;i++)t+=quickHas(i)?quickOn(i)?L"2":L"1":L"0"; return dif(w,t); }
 static wstring togTip(){ wstring t; const wchar_t* n[]={L"Wi-Fi",L"Bluetooth",L"dark mode",L"microphone muted",L"kept awake"}; for(int i=0;i<5;i++)if(quickOn(i))t+=(t.empty()?L"On: ":L", ")+wstring(n[i]); return t.empty()?L"Quick switches":t; }
-// ---- microphone, power, recycle bin ----
+// ---- microphone, Task Manager, power, recycle bin ----
 static float oneW(float h){ return inner(h)*.92f; }
 static void badge(RectF r,float& cx,float& cy,float& R){ cx=(r.left+r.right)/2; cy=mid(r); R=std::min(inner(cfg.height)*.46f,hOf(r)/2); }
 static void micDraw(const TileIn& in){ need(MIC); auto s=get(); float cx,cy,R; badge(in.r,cx,cy,R); bool m=s->mic&&s->muted; tl::round(cx,cy,R,m?tl::bad():alpha(in.fg,in.mx>=0?.18f:.10f)); sym(MICRO,cx,cy,R*1.15f,m?0xFFFFFFFF:alpha(in.fg,s->mic?.95f:.35f),m||!s->mic); }
 static bool micClick(float,RectF){ auto s=get(); if(s->mic)setMic(!s->muted); return true; } static wstring micTip(){ auto s=get(); return !s->mic?L"No microphone found":s->muted?L"Microphone is muted. Click to turn it on":L"Microphone is on. Click to mute"; }
 static bool micTick(){ static wstring w; need(MIC); auto s=get(); return dif(w,s->mic?s->muted?L"2":L"1":L"0"); } static void micMenu(vector<MenuItem>& m){ m.push_back({L"Sound settings",[]{ ShellExecuteW(0,0,L"ms-settings:sound",0,0,SW_SHOWNORMAL); }}); }
+static void tmDraw(const TileIn& in){ float cx,cy,R; badge(in.r,cx,cy,R); tl::round(cx,cy,R,alpha(in.fg,in.mx>=0?.18f:.10f)); sym(PULSE,cx,cy,R*1.15f,in.fg); } static wstring tmTip(){ return L"Task Manager"; } static bool tmClick(float,RectF){ openTasks(); return true; }
 static void powDraw(const TileIn& in){ float cx,cy,R; badge(in.r,cx,cy,R); tl::round(cx,cy,R,alpha(in.fg,in.mx>=0?.18f:.10f)); sym(POWER,cx,cy,R*1.12f,in.fg); } static wstring powTip(){ return L"Lock, sleep, restart or shut down"; }
 static void binDraw(const TileIn& in){ need(BIN); auto s=get(); float cx,cy,R; badge(in.r,cx,cy,R); long long n=std::max(0LL,s->binItems); if(in.mx>=0)tl::round(cx,cy,R,alpha(in.fg,.10f)); sym(TRASH,cx,cy+R*.04f,R*1.5f,alpha(in.fg,n?1:.6f)); if(n){ wstring t=n>99?L"99+":std::to_wstring(n); float z=std::max(8.f,R*.46f),bw=std::max(z*1.45f,wide(t.c_str(),z)+z*.7f),x=std::min(cx+R*.52f,in.r.right+5-bw/2); RectF b=RC(x-bw/2,cy-R*.95f,bw,z*1.45f); gfx::fill(b,z*.725f,tl::acc()); tl::num(t,b,z,tl::onC(tl::acc()),1); } }
 static wstring binTip(){ auto s=get(); return s->binItems<1?L"Recycle bin is empty":L"Recycle bin: "+std::to_wstring(s->binItems)+(s->binItems==1?L" item, ":L" items, ")+size(s->binBytes); }
@@ -85,6 +88,6 @@ static float cpuP(){ return procPanel(false); } static float ramP(){ return proc
 const vector<Tile>& sysTiles(){
   static const vector<Tile> v=[]{ vector<Tile> v; auto add=[&](const char* id,const wchar_t* n,const wchar_t* d,float(*w)(float),void(*dr)(const TileIn&),wstring(*tip)(),bool(*tick)())->Tile&{ Tile t{id,n,d,w,dr}; t.tip=tip; t.tick=tick; v.push_back(t); return v.back(); }; auto win=[](Tile& t,const char* p,float(*run)(),float w=320){ t.panel=p; t.panelRun=run; t.panelW=w; t.panelOpen=sysOpened; };
     { auto&t=add("cpu",L"Processor",L"How busy the processor is; click for the busiest apps",dialW,cpuDraw,cpuTip,cpuTick); win(t,"cpu",cpuP); t.menu=taskMenu; } { auto&t=add("ram",L"Memory",L"How full the memory is; click for the biggest apps",dialW,ramDraw,ramTip,ramTick); win(t,"ram",ramP); t.menu=taskMenu; }
-    { auto&t=add("topapps",L"Busiest apps",L"The three apps that use the processor most",topW,topDraw,topTip,topTick); t.panel="cpu"; t.menu=taskMenu; } win(add("storage",L"Storage",L"Free space; click for all drives and cleaning up",stoW,stoDraw,stoTip,stoTick),"storage",storagePanel,330); win(add("netspeed",L"Internet speed",L"Download and upload right now",netW,netDraw,netTip,netTick),"netspeed",speedPanel);
+    { auto&t=add("topapps",L"Busiest apps",L"The three apps that use the processor most",topW,topDraw,topTip,topTick); t.panel="cpu"; t.menu=taskMenu; } { auto&t=add("taskmgr",L"Task Manager",L"Opens Task Manager with a click",oneW,tmDraw,tmTip,0); t.click=tmClick; } win(add("storage",L"Storage",L"Free space; click for all drives and cleaning up",stoW,stoDraw,stoTip,stoTick),"storage",storagePanel,330); win(add("netspeed",L"Internet speed",L"Download and upload right now",netW,netDraw,netTip,netTick),"netspeed",speedPanel);
     { auto&t=add("toggles",L"Quick switches",L"Wi-Fi, Bluetooth, dark mode, microphone and keep awake",togW,togDraw,togTip,togTick); win(t,"toggles",quickPanel,352); t.click=togClick; } { auto&t=add("mic",L"Microphone",L"Mute or unmute with a click",oneW,micDraw,micTip,micTick); t.click=micClick; t.menu=micMenu; } win(add("power",L"Power",L"Lock, sleep, restart, shut down, sign out",oneW,powDraw,powTip,0),"power",powerPanel,300); { auto&t=add("bin",L"Recycle bin",L"How much is in it; right-click to empty",oneW,binDraw,binTip,binTick); t.click=binClick; t.menu=binMenu; } return v; }();
   return v; }
