@@ -48,7 +48,7 @@ struct Config {
   int startIcon; wstring startImage;
   int batteryText, volumeText, volumeStep;
   int reserve, autohide, hideFullscreen, animate;
-  wstring repo; int autoUpdate,allScreens,level,pcWin; // pcWin = Windows key + I opens the laptop settings
+  wstring repo; int autoUpdate,allScreens,level;
   int panelMatch; Col panelBg,panelFg; int panelOpacity,panelRadius,panelBorder;
   int glyph,hoverZoom,hideDelay,animSpeed,markerW,markerH,tooltips,stack; wstring timeFormat;
   int ownStart,winKey,clockStyle,shelf,screentime,fahrenheit; wstring town,lat,lon,claudeStart,spotifyId;

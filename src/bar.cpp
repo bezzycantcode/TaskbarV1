@@ -1,8 +1,9 @@
 #include <set>
 // The taskbar itself.
 
-#include "pc.h"
+#include "tiles.h"
 #include <atomic>
+#include <thread>
 int claudeLeft();
 HWND gBar,gUi; // gBar = the main bar, which owns timers and messages; gUi = the bar a pop-up belongs to
 static HWND cur; static HMONITOR hmon; static HWND fsWin; static std::atomic<unsigned> gen{1}; static unsigned drawn=0; static float maxS=1; static std::map<string,float> px;
@@ -43,6 +44,8 @@ static void icoVol(float x,float y,Col c){ auto&s=shell::st; x-=2; gfx::poly({{x
   int n=s.vol>.66f?3:s.vol>.33f?2:1; for(int i=0;i<3;i++) gfx::arc(x+1,y,3+i*3,-42,42,i<n?c:alpha(c,.3f),1.4f); }
 static void icoBat(float x,float y,Col c){ auto&s=shell::st; float p=s.bat<0?1:s.bat/100.f; gfx::stroke(RC(x-10,y-5.5f,18,11),3,c,1.3f); gfx::fill(RC(x+9,y-2,1.8f,4),1,c); Col f=s.charging?0xFF4CC26B:p<=.2f?0xFFE5484D:c; gfx::fill(RC(x-8,y-3.5f,std::max(1.5f,14*p),7),1.4f,f); if(s.charging) gfx::poly({{x+.6f,y-6.5f},{x-4,y+1},{x-1.2f,y+1},{x-2.6f,y+6.5f},{x+2,y-1},{x-.8f,y-1}},c,true); }
 static void icoGear(float x,float y,Col c){ for(int i=0;i<8;i++){ float a=i*.7853982f; gfx::line(x+5.6f*cosf(a),y+5.6f*sinf(a),x+7.6f*cosf(a),y+7.6f*sinf(a),c,2.4f);} gfx::circle(x,y,5.2f,c,false,1.6f); gfx::circle(x,y,1.8f,c,false,1.3f); }
+static void gearChip(float x,float y,Col back,Col c){ gfx::fill(RC(x-13.5f,y-13.5f,27,27),7,back); icoGear(x,y,c); }
+static void winSettings(){ std::thread([]{ CoInitializeEx(0,COINIT_APARTMENTTHREADED); ShellExecuteW(0,0,L"ms-settings:",0,0,SW_SHOWNORMAL); CoUninitialize(); }).detach(); }
 
 static wstring fmtTime(){ SYSTEMTIME t; GetLocalTime(&t); wchar_t b[64]=L""; if(!cfg.timeFormat.empty()&&GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,cfg.timeFormat.c_str(),b,64))return b; wstring f=cfg.clock24?L"HH:mm":L"h:mm"; if(cfg.seconds)f+=L":ss"; if(!cfg.clock24)f+=L" tt"; GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,f.c_str(),b,64); return b; }
 static wstring fmtDate(){ SYSTEMTIME t; GetLocalTime(&t); wchar_t b[96]=L""; if(cfg.dateFormat.empty()||!GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,cfg.dateFormat.c_str(),b,96,0)) GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,DATE_SHORTDATE,&t,0,b,96,0); wstring r=b; if(cfg.showDay){ GetDateFormatEx(LOCALE_NAME_USER_DEFAULT,0,&t,L"ddd",b,96,0); r=wstring(b)+L" "+r; } return r; }
@@ -63,7 +66,7 @@ static float textW(const wstring& t){ return gfx::measure(t,cfg.fontSize,wt(),cf
 static const float NPB=28; struct Music{ bool on=false,live=false,playing=false,prev=false,next=false,many=false; wstring title,sub; PixP cover; float at=-1; };
 static Music music(){ Music m; auto n=media::get(); if(n.on){ m.on=m.live=true; m.playing=n.playing; m.prev=n.canPrev; m.next=n.canNext; m.title=n.title.empty()?n.source:n.title; m.sub=n.artist; m.cover=n.cover; if(n.len>0)m.at=(float)std::min(1.0,n.pos/n.len); m.many=media::list().size()>1; return m; } static const auto none=spotify::Last(); auto l=spotify::get().on?spotify::last():none; if(l.uri.empty())return m; m.on=true; m.title=l.name; m.sub=L"Play it again"; m.cover=spotify::cover(l.art.empty()?l.song.img:l.art); return m; }
 static float baseW(const string& id){
-  if(id=="start"||id=="search"||id=="taskview") return cfg.btnWidth; if(id=="media") return 90; if(id=="desktop") return 14; if(id=="tray") return 30; if(id=="laptop")return 38; if(id=="settings"||id=="network") return 36;
+  if(id=="start"||id=="search"||id=="taskview") return cfg.btnWidth; if(id=="media") return 90; if(id=="desktop") return 14; if(id=="tray") return 30; if(id=="laptop"||id=="settings")return 38; if(id=="network") return 36;
   if(id=="volume") return 36+(cfg.volumeText?textW(L"100%"):0);
   if(id=="battery"){ if(shell::st.bat<0) return 0; return 38+(cfg.batteryText?textW(L"100%")+2:0); }
   if(id=="sysmon") return 78;
@@ -147,7 +150,7 @@ static bool drawItem(Item& i,float dx,bool lifted){
   float k=i.owner=="clock"?st.size/100.f:scaleOf(i.owner),b=i.owner=="media"?30:baseW(i.owner),lw=st.label.empty()||i.owner=="media"?0:textW(st.label)+8; float ox=r.left+((r.right-r.left)-b*k-lw)/2+b*k/2; if(lw)gfx::text(st.label,RC(ox+b*k/2-4,r.top,lw+4,r.bottom-r.top),fs,fg,gfx::L,wt(),cfg.font);
   float zk=k*(i.kind=="clock"||i.kind=="nowplaying"||i.kind=="sysmon"||tileOf(i.kind)||(cu&&cu->type==1)?1:hz); float hh=(r.bottom-r.top)/k; cx=ox; r=RC(cx-b/2,cy-hh/2,b,hh); PixP own=st.icon.empty()?0:picture(st.icon); if(own){ fitImage(own,cx,cy,std::min(cfg.iconSize*zk*(i.kind=="start"||cu?1.f:.8f),H()-6)); return anim; }
   gfx::zoom(cx,cy,zk); Col acc=cfg.accent; if(st.fg&&i.kind=="start")cfg.accent=st.fg;
-  if(i.kind=="start")icoStart(r,fg); else if(i.kind=="search")icoSearch(cx,cy,fg); else if(i.kind=="taskview")icoTask(cx,cy-1,fg); else if(i.kind=="tray")icoChev(cx,cy,fg); else if(i.kind=="network")icoWifi(cx,cy,fg); else if(i.kind=="settings")icoGear(cx,cy,fg); else if(i.kind=="laptop")pc::pcChip(RC(cx-13.5f,cy-13.5f,27,27),0xFF5B6472,pc::I_GEAR);
+  if(i.kind=="start")icoStart(r,fg); else if(i.kind=="search")icoSearch(cx,cy,fg); else if(i.kind=="taskview")icoTask(cx,cy-1,fg); else if(i.kind=="tray")icoChev(cx,cy,fg); else if(i.kind=="network")icoWifi(cx,cy,fg); else if(i.kind=="settings"||i.kind=="laptop")gearChip(cx,cy,i.kind=="settings"?0xFF2F7CF6:0xFF5B6472,st.fg?fg:0xFFFFFFFF); // blue = Barsmith, grey = Windows
   else if(i.kind=="volume"){ icoVol(r.left+18,cy,fg); if(cfg.volumeText) gfx::text(pct((int)roundf(shell::st.vol*100)),RectF{r.left+31,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
   else if(i.kind=="battery"){ icoBat(r.left+19,cy,fg); if(cfg.batteryText) gfx::text(pct(shell::st.bat),RectF{r.left+34,r.top,r.right+8,r.bottom},fs,fg,gfx::L,wt(),cfg.font); }
   else if(i.kind=="sysmon"){ auto row=[&](float yy,const wchar_t* n,int v){ gfx::text(n,RC(r.left+8,yy-7,26,14),9,alpha(fg,.75f),gfx::L,600); RectF t=RC(r.left+34,yy-2,36,4); gfx::fill(t,2,alpha(fg,.2f)); t.right=t.left+std::max(4.f,36*v/100.f); gfx::fill(t,2,v>85?0xFFE5484D:cfg.accent); }; row(cy-7,L"CPU",shell::st.cpu); row(cy+7,L"RAM",shell::st.ram); }
@@ -253,7 +256,7 @@ static void click(const Item& i,float x,float y){
   if(k=="start"){ if(cfg.ownStart)popPanel("start",anchorOf(i)); else shell::combo({VK_LWIN}); } else if(k=="taskview")shell::combo({VK_LWIN,VK_TAB}); else if(k=="desktop")shell::combo({VK_LWIN,'D'});
   else if(k=="network"||k=="volume"||k=="battery"||k=="sysmon"||k=="search"||k=="nowplaying"||k=="weather"||k=="notifications"||k=="screentime"||k=="shelf"||k=="brightness"||k=="claude"||k=="notes"||k=="todo")popPanel(k,anchorOf(i));
   else if(k=="clock"){ float f=(x-i.r.left)/(i.r.right-i.r.left); bool date=cfg.clockStyle==4?f<.45f:cfg.showDate&&(cfg.clockStyle==3?f>.38f&&y>(i.r.top+i.r.bottom)/2:cfg.clockStyle==1&&twoLine()?y>(i.r.top+i.r.bottom)/2:f>.55f); popPanel(date?"calendar":"time",anchorOf(i)); }
-  else if(k=="tray")popTray(anchorOf(i)); else if(k=="settings")openSettings(); else if(k=="laptop"){ if(pcOpen()&&fgWin==pc::window())SendMessageW(pc::window(),WM_CLOSE,0,0); else pcShow(); }
+  else if(k=="tray")popTray(anchorOf(i)); else if(k=="settings")openSettings(); else if(k=="laptop")winSettings();
   else if(k=="mprev"||k=="mnext"||k=="mplay"){ if(media::get().on){ if(k=="mprev")media::prev(); else if(k=="mnext")media::next(); else media::toggle(); } else shell::combo({k=="mprev"?VK_MEDIA_PREV_TRACK:k=="mnext"?VK_MEDIA_NEXT_TRACK:VK_MEDIA_PLAY_PAUSE}); }
 }
 static void rclick(Item* i,POINT p){
@@ -319,7 +322,6 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_SETTINGCHANGE: if(w==SPI_SETDESKWALLPAPER||(l&&!wcscmp((const wchar_t*)l,L"ImmersiveColorSet")))glass::changed(); return 0;
   case WM_TIMECHANGE: barInvalidate(); return 0;
   case WM_HOTKEY:{ int i=(int)w-20; if(i<0){ quitApp(); return 0; } if(i==0)npPress(2); else if(i==1)media::next(); else if(i==2)media::prev(); else { auto n=media::get(); if(n.vol>=0)media::setVolume(std::max(0.f,std::min(1.f,n.vol+(i==3?.05f:-.05f)))); } return 0; }
-  case WM_APP+23: pcShow(); return 0;
   case WM_APP+22: if(w==VK_MEDIA_NEXT_TRACK)media::next(); else if(w==VK_MEDIA_PREV_TRACK)media::prev(); else if(w==VK_MEDIA_PLAY_PAUSE)npPress(2); else { auto n=media::get(); if(n.on&&n.playing)media::toggle(); } return 0;
   case WM_ENDSESSION: if(w&&h==gBar){ screentime::flush(); cfgSave(cfgPath()); shell::restore(); } return 0;
   case WM_CLOSE: quitApp(); return 0;

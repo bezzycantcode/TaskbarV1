@@ -38,7 +38,7 @@ float quickPanel(){
   sys::need(sys::QUICK|sys::MIC); float w=W-2*M,y=52,h2=(w-8)/2; title(L"Quick switches"); static const wchar_t* n[]={L"Wi-Fi",L"Bluetooth",L"Dark mode",L"Microphone",L"Keep awake"},*set[]={L"ms-settings:network-wifi",L"ms-settings:bluetooth",L"ms-settings:colors",L"ms-settings:sound",L"ms-settings:powersleep"};
   for(int i=0;i<5;i++){ bool on=quickOn(i),has=quickHas(i); RectF r=i==4?RC(M,y+2*70,w,62):RC(M+(i&1)*(h2+8),y+(i/2)*70,h2,62); Col c=i==3?tl::bad():ac(); gfx::fill(r,rr()+2,on?alpha(c,over(r)?.30f:.22f):over(r)?alpha(fg,.13f):card); float cx=r.left+28,cy=(r.top+r.bottom)/2; gfx::circle(cx,cy,17,on?c:alpha(fg,.13f),true); sys::sym(kQuick[i],cx,cy,20,on?tl::onC(c):alpha(fg,has?1:.4f),(i==3&&on)||(i<2&&has&&!on)); gfx::text(n[i],RC(r.left+54,cy-19,r.right-r.left-56,20),13,fg,gfx::L,600);
     wstring t=!has?L"Not found":i==0&&on&&!shell::st.ssid.empty()?shell::st.ssid:i==3?(on?L"Muted":L"On"):i==4?(on?L"The PC and screen stay on":L"Sleeps as usual"):on?L"On":L"Off"; gfx::text(t,RC(r.left+54,cy,r.right-r.left-78,18),11.5f,dim); RectF g=RC(r.right-26,cy-13,24,26); bool og=over(g); gfx::poly({{r.right-16,cy-4},{r.right-12,cy},{r.right-16,cy+4}},og?fg:dim,false,1.6f); if(press(g))::go(set[i]); else if(press(r))quickPress(i); }
-  y=word(y+3*70); float y1=y+2; y=link(y1,L"Laptop settings",L""); if(press(RC(0,y1,W,y-y1)))I->after=[]{ popClose(); pcShow(); }; return y; }
+  y=word(y+3*70); return link(y+2,L"Windows settings",L"ms-settings:"); }
 // ---- power ----
 float powerPanel(){
   float w=W-2*M,y=52,h2=(w-8)/2; title(L"Power"); static const wchar_t* n[]={L"Lock",L"Sleep",L"Restart",L"Shut down",L"Sign out"}; static const sys::Sym q[]={sys::LOCK,sys::MOON,sys::RESTART,sys::POWER,sys::LEAVE};

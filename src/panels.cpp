@@ -1,4 +1,4 @@
-#include "pc.h"
+#include "tiles.h"
 #include <ctime>
 // What is inside the Wi-Fi, volume, battery, time, date and system windows.
 #include "app.h"
@@ -11,7 +11,7 @@ static bool btn(RectF r,const wstring& t,bool main=false){ bool h=over(r); gfx::
 static bool slider(const string& id,RectF r,float& v){ float cy=(r.top+r.bottom)/2; if(I->clicked&&over(RC(r.left-8,r.top,r.right-r.left+16,r.bottom-r.top))){ act=id; I->clicked=false; } bool ch=false; if(act==id){ if(!I->down)act=""; float n=std::max(0.f,std::min(1.f,(I->mx-r.left)/(r.right-r.left))); if(fabsf(n-v)>.001f){ v=n; ch=true; } } float x=r.left+v*(r.right-r.left); gfx::fill(RC(r.left,cy-3,r.right-r.left,6),3,alpha(fg,.16f)); if(v>.005f)gfx::fill(RC(r.left,cy-3,std::max(6.f,x-r.left),6),3,ac()); gfx::circle(x,cy,act==id||over(r)?9:8,0xFFFFFFFF,true); gfx::circle(x,cy,4,ac(),true); return ch; }
 static bool toggle(RectF k,bool on){ gfx::fill(k,(k.bottom-k.top)/2,on?ac():alpha(fg,.22f)); float r=(k.bottom-k.top)/2; gfx::circle(on?k.right-r:k.left+r,k.top+r,r-4,on?onAc():0xFFFFFFFF,true); return press(k); }
 static void title(const wchar_t* t,float y=16){ gfx::text(t,RC(M,y,W-2*M,26),17,fg,gfx::L,700); }
-static float link(float y,const wchar_t* t,const wchar_t* target){ gfx::fill(RC(M,y,W-2*M,1),0,line); RectF r=RC(M-8,y+7,W-2*M+16,32); if(over(r))gfx::fill(r,rr(),hv); gfx::text(t,RC(M,y+7,W-2*M,32),12.5f,dim); gfx::poly({{W-M-5,y+18},{W-M-1,y+23},{W-M-5,y+28}},dim,false,1.5f); if(*target&&press(r))go(target); return y+47; }
+static float link(float y,const wchar_t* t,const wchar_t* target){ gfx::fill(RC(M,y,W-2*M,1),0,line); RectF r=RC(M-8,y+7,W-2*M+16,32); if(over(r))gfx::fill(r,rr(),hv); gfx::text(t,RC(M,y+7,W-2*M,32),12.5f,dim); gfx::poly({{W-M-5,y+18},{W-M-1,y+23},{W-M-5,y+28}},dim,false,1.5f); if(press(r))go(target); return y+47; }
 static void bars(float x,float y,int q,Col c){ int n=q>75?4:q>50?3:q>25?2:1; for(int i=0;i<4;i++){ float h=4+i*3.4f; gfx::fill(RC(x+i*5,y+15-h,3.4f,h),1.5f,i<n?c:alpha(c,.25f)); } }
 static wstring ell(int v){ return std::to_wstring(v); }
 // ---- Wi-Fi ----
