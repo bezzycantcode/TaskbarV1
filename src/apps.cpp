@@ -12,7 +12,8 @@ wstring winTitle(HWND h){ wchar_t b[300]=L""; InternalGetWindowText(h,b,300); re
 static wstring explorerExe(){ wchar_t b[MAX_PATH]; GetWindowsDirectoryW(b,MAX_PATH); return wstring(b)+L"\\explorer.exe"; }
 
 string appId(const App& a){ wstring k=lower(!a.aumid.empty()?a.aumid:!a.exe.empty()?a.exe:a.launch); unsigned h=2166136261u; for(wchar_t c:k){ h^=c; h*=16777619u; } char b[20]; snprintf(b,20,"app:%08x",h); return b; }
-struct WinInfo{ wstring aumid,exe,name; DWORD pid=0; DWORD born=0; bool settled=false; };
+static bool webApp(const wstring& id){ return id.find(L"_crx_")!=wstring::npos; } // a website installed as an app by Brave, Chrome and the like: it runs inside the browser but has a name of its own
+struct WinInfo{ wstring aumid,exe,name,site; DWORD pid=0; DWORD born=0; bool settled=false; };
 static std::map<HWND,WinInfo> info;
 static wstring storeStr(IPropertyStore* ps,const PROPERTYKEY& k){ wstring r; PROPVARIANT v; PropVariantInit(&v); if(SUCCEEDED(ps->GetValue(k,&v))&&v.vt==VT_LPWSTR&&v.pwszVal) r=v.pwszVal; PropVariantClear(&v); return r; }
 static wstring fileDesc(const wstring& exe){
@@ -26,13 +27,13 @@ wstring exeName(const wstring& e){ return fileDesc(e); }
 static WinInfo& winInfo(HWND h){
   WinInfo& w=info[h]; DWORD now=GetTickCount(); if(!w.born)w.born=now|1; if(w.settled)return w;
   if(now-w.born>4000)w.settled=true;   // apps may set their identity just after opening
-  IPropertyStore* ps=0; if(SUCCEEDED(SHGetPropertyStoreForWindow(h,__uuidof(IPropertyStore),(void**)&ps))&&ps){ w.aumid=storeStr(ps,PKEY_AppUserModel_ID); ps->Release(); }
+  IPropertyStore* ps=0; if(SUCCEEDED(SHGetPropertyStoreForWindow(h,__uuidof(IPropertyStore),(void**)&ps))&&ps){ w.aumid=storeStr(ps,PKEY_AppUserModel_ID); if(webApp(w.aumid)){ wstring n=storeStr(ps,PKEY_AppUserModel_RelaunchDisplayNameResource); if(!n.empty()&&n[0]!=L'@')w.site=n; } ps->Release(); }
   if(w.exe.empty()){ GetWindowThreadProcessId(h,&w.pid); HANDLE p=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,0,w.pid);
     if(p){ wchar_t b[1024]; DWORD n=1024; if(QueryFullProcessImageNameW(p,0,b,&n)) w.exe=b;
       if(w.aumid.empty()){ typedef LONG(WINAPI*G)(HANDLE,UINT32*,PWSTR); static G g=(G)(void*)GetProcAddress(GetModuleHandleW(L"kernel32"),"GetApplicationUserModelId"); UINT32 l=1024; if(g&&g(p,&l,b)==0) w.aumid=b; }
       CloseHandle(p); } }
   if(!w.exe.empty()) w.name=fileDesc(w.exe);
-  if(w.name.empty()||lower(baseName(w.exe))==L"applicationframehost") w.name=winTitle(h);
+  if(!w.site.empty())w.name=w.site; else if(w.name.empty()||lower(baseName(w.exe))==L"applicationframehost") w.name=winTitle(h);
   return w;
 }
 static bool taskWindow(HWND h){
@@ -57,7 +58,7 @@ bool refreshApps(){
   for(HWND h:v){ WinInfo& w=winInfo(h); wstring t=winTitle(h); if(titles[h]!=t){ titles[h]=t; ch=true; }
     App* f=0; for(auto&a:apps) if(matches(*a,w)){ f=a.get(); break; }
     if(!f){ auto a=std::make_shared<App>(); a->aumid=w.aumid;a->exe=w.exe;a->name=w.name; apps.push_back(a); f=a.get(); ch=true; }
-    if(f->exe.empty()&&!w.exe.empty()) f->exe=w.exe;
+    if(f->exe.empty()&&!w.exe.empty()) f->exe=w.exe; if(!w.site.empty()&&f->name!=w.site&&f->name==fileDesc(w.exe)){ f->name=w.site; if(f->pinned)savePinsFromApps(); ch=true; }
     if(std::find(f->wins.begin(),f->wins.end(),h)==f->wins.end()){ f->wins.push_back(h); ch=true; } }
   return ch;
 }
@@ -142,8 +143,12 @@ void folderDissolve(const AppP& ff){ AppP f=ff; auto v=folderApps(*f); string id
 static void foldersTidy(){ for(auto&a:apps)if(!a->fold.empty()&&(!a->pinned||!folderOf(*a)))a->fold=L""; vector<AppP> e; for(auto&f:apps)if(f->folder&&folderApps(*f).empty())e.push_back(f); for(auto&f:e)drop(f); }
 void folderIcon(const App& f,RectF r,Col fg,float op){ float z=r.right-r.left; gfx::fill(r,z*.27f,alpha(fg,.20f*op)); gfx::stroke(r,z*.27f,alpha(fg,.16f*op),1); auto v=folderApps(f); int k=v.size()>4?3:2; float pad=z*(k==3?.13f:.12f),gap=z*(k==3?.05f:.06f),m=(z-2*pad-(k-1)*gap)/k,down=v.size()<3?(m+gap)/2:0;
   for(int i=0;i<(int)v.size()&&i<k*k;i++){ auto&a=*v[i]; requestIcon(v[i],folderIconPx()); RectF q=RC(r.left+pad+(i%k)*(m+gap),r.top+pad+down+(i/k)*(m+gap),m,m); if(a.icon){ int px=(int)ceilf(m*folderIconPx()/46.f); if(a.miniOf!=a.icon.get()||!a.mini||abs(a.mini->w-px)>1){ a.mini=shrink(a.icon,px); a.miniOf=a.icon.get(); } gfx::image(a.mini,q,op); } else gfx::fill(q,m*.28f,alpha(fg,.35f*op)); } }
+// A website app is opened through its own Start menu entry, or else by handing the browser its id. Starting the browser by itself would only show the browser.
+static wstring siteArgs(const wstring& aumid){ size_t p=aumid.find(L"_crx_"); if(p==wstring::npos)return L""; wstring id=aumid.substr(p+5,32); if(id.size()!=32)return L""; for(wchar_t c:id)if(c<L'a'||c>L'p')return L""; return L"--app-id="+id; }
 void launchApp(const AppP& a,bool admin){ if(a->folder)return;
   wstring t=a->launch; if(t.empty()) t=(!a->aumid.empty()&&a->aumid.find(L'!')!=wstring::npos)?L"shell:AppsFolder\\"+a->aumid:a->exe; if(t.empty())return;
-  std::thread([t,admin]{ CoInitializeEx(0,COINIT_APARTMENTTHREADED); SHELLEXECUTEINFOW s={sizeof s}; s.fMask=SEE_MASK_NOASYNC; s.lpVerb=admin?L"runas":0; s.lpFile=t.c_str(); s.nShow=SW_SHOWNORMAL; ShellExecuteExW(&s); CoUninitialize(); }).detach();
+  bool web=webApp(a->aumid)&&!lstrcmpiW(t.c_str(),a->exe.c_str()); wstring site=web&&!admin?L"shell:AppsFolder\\"+a->aumid:L"",args=web?siteArgs(a->aumid):L"";
+  std::thread([t,admin,site,args]{ CoInitializeEx(0,COINIT_APARTMENTTHREADED); auto run=[&](const wstring& f,const wstring& p,bool quiet){ SHELLEXECUTEINFOW s={sizeof s}; s.fMask=SEE_MASK_NOASYNC|(quiet?SEE_MASK_FLAG_NO_UI:0); s.lpVerb=admin?L"runas":0; s.lpFile=f.c_str(); s.lpParameters=p.empty()?0:p.c_str(); s.nShow=SW_SHOWNORMAL; return ShellExecuteExW(&s)!=0; };
+    bool done=false; if(!site.empty()){ PIDLIST_ABSOLUTE id=0; if(SUCCEEDED(SHParseDisplayName(site.c_str(),0,&id,0,0))&&id){ CoTaskMemFree(id); done=run(site,L"",true); } } if(!done)run(t,args,false); CoUninitialize(); }).detach();
 }
 void activateWin(HWND h){ HWND p=GetLastActivePopup(h); if(IsIconic(h)) ShowWindowAsync(h,SW_RESTORE); if(p&&IsWindowVisible(p))h=p; SetForegroundWindow(h); }

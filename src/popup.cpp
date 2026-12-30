@@ -22,7 +22,7 @@ static void paint(){
   if(kind==TRAY){ trayList(); if(tv.empty()) gfx::text(L"No hidden icons",RC(0,0,W,H),12.5f,alpha(fg,.7f),gfx::C); int n=tv.size();
     for(int k=0;k<n;k++){ auto&t=tray::icons[tv[k]]; RectF r=RC(p+(k%TCOLS)*TC,p+(k/TCOLS)*TC,TC,TC); t.rect=RECT{(LONG)(PX+r.left*S),(LONG)(PY+r.top*S),(LONG)(PX+r.right*S),(LONG)(PY+r.bottom*S)}; if(k==hot)gfx::fill(RC(r.left+2,r.top+2,TC-4,TC-4),ir,hv); RectF q=RC(r.left+(TC-18)/2,r.top+(TC-18)/2,18,18); if(t.pix)gfx::image(t.pix,q); else gfx::text(t.tip.substr(0,1),q,12,fg,gfx::C,600); }
     if(n){ gfx::fill(RC(p+6,H-TF-3,W-2*p-12,1),0,alpha(fg,.12f)); gfx::text(hot>=0&&hot<n?tray::icons[tv[hot]].tip:L"Hidden icons",RC(p+8,H-TF-1,W-2*p-16,TF-2),11.5f,alpha(fg,hot>=0?.9f:.5f)); } }
-  if(kind==PREV) for(size_t i=0;i<pw.size();i++){ RectF r=RC(p+i*CW,p,CW-4,CHH); if((int)i==hot)gfx::fill(r,ir,hv); gfx::text(winTitle(pw[i]),RC(r.left+11,r.top+5,CW-48,24),12,fg);
+  if(kind==PREV) for(size_t i=0;i<pw.size();i++){ RectF r=RC(p+i*CW,p,CW-4,CHH); if((int)i==hot)gfx::fill(r,ir,hv); gfx::text(papp&&!givenName(appId(*papp)).empty()?pw.size()==1?appName(*papp):appName(*papp)+L": "+winTitle(pw[i]):winTitle(pw[i]),RC(r.left+11,r.top+5,CW-48,24),12,fg);
     RectF x=RC(r.right-30,r.top+5,24,24); if((int)i==hot){ if(hotX)gfx::fill(x,7,0xFFC42B1C); Col xc=hotX?0xFFFFFFFF:fg; gfx::line(x.left+8,x.top+8,x.right-8,x.bottom-8,xc,1.3f); gfx::line(x.right-8,x.top+8,x.left+8,x.bottom-8,xc,1.3f); }
     if(papp->icon) gfx::image(papp->icon,RC(r.left+CW/2-24,r.top+66,44,44)); }   // sits behind the live preview
   if(cfg.panelBorder)gfx::stroke(RC(0,0,W,H),R,alpha(fg,.14f),1); cv.end();

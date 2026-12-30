@@ -81,7 +81,11 @@ void cfgRemove(const string& id){ for(auto&g:cfg.groups) g.ids.erase(std::remove
 void cfgPlace(const string& id,int g,int at){ cfgRemove(id); if(g>=(int)cfg.groups.size())g=Z_RIGHT; auto&v=cfg.groups[g].ids; v.insert(at<0||at>(int)v.size()?v.end():v.begin()+at,id); }
 const Custom* customOf(const string& id){ for(auto&c:cfg.customs) if(c.id==id)return &c; return 0; }
 ItemStyle styleOf(const string& id){ auto i=cfg.items.find(id); return i==cfg.items.end()?ItemStyle():i->second; }
-wstring itemName(const string& id){ if(auto c=customOf(id)){ static const wchar_t* t[]={L"Button",L"Text",L"Divider",L"Empty space"}; return c->label.empty()?t[c->type&3]:c->label; } if(id.compare(0,4,"app:")==0){ for(auto&a:apps) if(appId(*a)==id)return a->name; return L"App (not open)"; } return widgetName(id); }
+wstring givenName(const string& id){ auto i=cfg.names.find(id); return i==cfg.names.end()?L"":i->second; }
+void giveName(const string& id,wstring n){ while(!n.empty()&&iswspace(n.back()))n.pop_back(); while(!n.empty()&&iswspace(n[0]))n.erase(0,1); if(n.empty()||n==itemName(id,false))cfg.names.erase(id); else cfg.names[id]=n; cfgSaveSoon(); barInvalidate(); settingsInvalidate(); }
+bool canName(const string& id){ if(id=="apps"||id=="media")return false; auto c=customOf(id); return !c||!c->type; }
+wstring appName(const App& a){ if(a.folder||cfg.names.empty())return a.name; wstring n=givenName(appId(a)); return n.empty()?a.name:n; }
+wstring itemName(const string& id,bool own){ if(own){ wstring n=givenName(id); if(!n.empty())return n; }  if(auto c=customOf(id)){ static const wchar_t* t[]={L"Button",L"Text",L"Divider",L"Empty space"}; return c->label.empty()?t[c->type&3]:c->label; } if(id.compare(0,4,"app:")==0){ for(auto&a:apps) if(appId(*a)==id)return a->name; return L"App (not open)"; } return widgetName(id); }
 struct Field{ const char* k; int Config::*i; Col Config::*c; wstring Config::*s; int lo,hi; };
 #define I(n,lo,hi) {#n,&Config::n,0,0,lo,hi}
 #define CC(n) {#n,0,&Config::n,0,0,0}
@@ -96,13 +100,14 @@ bool cfgLoad(const wstring& path){ string all; return readAll(path,all)&&cfgPars
 static wstring clean(wstring s){ for(auto&c:s) if(c==L'|'||c==L'\r'||c==L'\n')c=L' '; return s; }
 bool cfgParse(const string& all){
   if(all.find("barsmith")==string::npos) return false; bool v4=all.compare(0,22,"# barsmith settings v4")==0,v3=v4||all.compare(0,22,"# barsmith settings v3")==0,v2=all.compare(0,22,"# barsmith settings v2")==0;
-  Config keep=cfg; keep.level=0; bool gotZone=false; vector<Pin> pins; vector<Group> G(3); vector<string> seen; keep.items.clear(); keep.customs.clear();
+  Config keep=cfg; keep.level=0; bool gotZone=false; vector<Pin> pins; std::map<string,wstring> names; vector<Group> G(3); vector<string> seen; keep.items.clear(); keep.customs.clear();
   auto ids=[&](const string& v){ vector<string> o; for(auto&w:split(v,',')) if(!w.empty()&&std::find(seen.begin(),seen.end(),w)==seen.end()){ o.push_back(w); seen.push_back(w);} return o; };
   for(string ln:split(all,'\n')){
     if(!ln.empty()&&ln.back()=='\r')ln.pop_back();
     size_t e=ln.find('='); if(e==string::npos||ln[0]=='#')continue;
     string k=ln.substr(0,e),v=ln.substr(e+1);
     if(k=="pin"){ auto p=split(v,'|'); p.resize(5); if(!p[0].empty()) pins.push_back({widen(p[0]),widen(p[1]),widen(p[2]),widen(p[3]),widen(p[4])}); continue; }
+    if(k=="name"){ size_t c=v.find('|'); if(c!=string::npos&&c&&c+1<v.size())names[v.substr(0,c)]=widen(v.substr(c+1)); continue; }
     if(k=="folder"){ auto p=split(v,'|'); p.resize(2); if(p[0].compare(0,7,"folder:")==0){ Pin f; f.aumid=widen(p[0]); f.name=widen(p[1]); f.folder=true; pins.push_back(f); } continue; } // versions before 0.6 skip this line and show the apps on the bar
     if(k=="item"){ auto p=split(v,'|'); p.resize(8); ItemStyle s; s.box=std::max(0,std::min(3,atoi(p[7].c_str()))); s.fg=strtoul(p[1].c_str(),0,16); s.bg=strtoul(p[2].c_str(),0,16); s.size=std::max(40,std::min(300,atoi(p[3].c_str()))); s.extra=std::max(-20,std::min(300,atoi(p[4].c_str()))); s.icon=widen(p[5]); s.label=widen(p[6]); if(!p[0].empty())keep.items[p[0]]=s; continue; }
     if(k=="custom"){ auto p=split(v,'|'); p.resize(4); Custom c; c.id=p[0]; c.type=std::max(0,std::min(3,atoi(p[1].c_str()))); c.label=widen(p[2]); c.target=widen(p[3]); if(!c.id.empty())keep.customs.push_back(c); continue; }
@@ -111,7 +116,7 @@ bool cfgParse(const string& all){
     for(auto&f:F) if(k==f.k){ if(f.i) keep.*f.i=std::max(f.lo,std::min(f.hi,atoi(v.c_str()))); else if(f.c) keep.*f.c=(Col)strtoul(v.c_str()+(v[0]=='#'),0,16); else keep.*f.s=widen(v); }
   }
   for(auto&g:G) g.ids.erase(std::remove_if(g.ids.begin(),g.ids.end(),[&](const string& i){ if(*widgetName(i)||i.compare(0,4,"app:")==0)return false; for(auto&c:keep.customs)if(c.id==i)return false; return true; }),g.ids.end());
-  if(gotZone) keep.groups=G; keep.pins=pins;
+  if(gotZone) keep.groups=G; keep.pins=pins; keep.names=names;
   if(!v3){ // designs from before 0.2: keep the colours and layout, bring the shape up to date
     if(!v2)keep.autohide=1; Config fresh; { Config t=cfg; cfgDefaults(cfg); fresh=cfg; cfg=t; }
     if(!keep.radius)keep.radius=fresh.radius; if(!keep.marginX)keep.marginX=fresh.marginX; if(!keep.marginY)keep.marginY=fresh.marginY; if(keep.height==48)keep.height=fresh.height; if(keep.iconSize==24)keep.iconSize=fresh.iconSize; if(keep.btnWidth==44)keep.btnWidth=fresh.btnWidth; keep.btnRadius=std::max(keep.btnRadius,10); if(keep.gap==2)keep.gap=3;
@@ -121,13 +126,14 @@ bool cfgParse(const string& all){
   if(keep.level<5&&gotZone){ auto has=[&](const char* i){ for(auto&g:keep.groups)for(auto&x:g.ids)if(x==i)return true; return false; }; for(auto i:{"notes","todo"}) if(!has(i)){ auto&v=keep.groups[2].ids; v.insert(v.begin(),i); } } keep.level=std::max(5,keep.level);
   cfg=keep; return true;
 }
-void cfgKeepMine(const Config& was){ cfg.level=7; cfg.profile=was.profile; cfg.cities=was.cities; cfg.focusLen=was.focusLen; cfg.focusBreak=was.focusBreak; cfg.focusRounds=was.focusRounds; cfg.pins=was.pins; cfg.repo=was.repo; cfg.spotifyId=was.spotifyId; cfg.town=was.town; cfg.lat=was.lat; cfg.lon=was.lon; cfg.spKeys=was.spKeys; cfg.spInside=was.spInside; cfg.spVolume=was.spVolume; cfg.spKeyPlay=was.spKeyPlay; cfg.spKeyNext=was.spKeyNext; cfg.spKeyPrev=was.spKeyPrev; cfg.spKeyUp=was.spKeyUp; cfg.spKeyDown=was.spKeyDown; }
+void cfgKeepMine(const Config& was){ cfg.level=7; cfg.profile=was.profile; cfg.cities=was.cities; cfg.focusLen=was.focusLen; cfg.focusBreak=was.focusBreak; cfg.focusRounds=was.focusRounds; cfg.pins=was.pins; cfg.names=was.names; cfg.repo=was.repo; cfg.spotifyId=was.spotifyId; cfg.town=was.town; cfg.lat=was.lat; cfg.lon=was.lon; cfg.spKeys=was.spKeys; cfg.spInside=was.spInside; cfg.spVolume=was.spVolume; cfg.spKeyPlay=was.spKeyPlay; cfg.spKeyNext=was.spKeyNext; cfg.spKeyPrev=was.spKeyPrev; cfg.spKeyUp=was.spKeyUp; cfg.spKeyDown=was.spKeyDown; }
 string cfgText(bool pins){
   string o="# barsmith settings v4 - you can edit this by hand; colours are #AARRGGBB (AA = opacity)\r\n"; char b[96];
   for(auto&f:F){ o+=f.k; o+="="; if(f.i)o+=std::to_string(cfg.*f.i); else if(f.c){ snprintf(b,96,"#%08X",cfg.*f.c); o+=b; } else o+=narrow(clean(cfg.*f.s)); o+="\r\n"; }
   for(auto&c:cfg.customs) o+="custom="+c.id+"|"+std::to_string(c.type)+"|"+narrow(clean(c.label))+"|"+narrow(clean(c.target))+"\r\n";
   for(auto&i:cfg.items){ auto&s=i.second; snprintf(b,96,"|%08X|%08X|%d|%d|",s.fg,s.bg,s.size,s.extra); o+="item="+i.first+b+narrow(clean(s.icon))+"|"+narrow(clean(s.label))+(s.box?"|"+std::to_string(s.box):"")+"\r\n"; }
   const char* zn[]={"left=","centre=","right="}; for(size_t i=0;i<cfg.groups.size();i++){ auto&g=cfg.groups[i]; o+=i<3?string(zn[i]):"free="+std::to_string(g.pos)+":"; for(size_t j=0;j<g.ids.size();j++){ if(j)o+=","; o+=g.ids[j]; } o+="\r\n"; }
+  if(pins)for(auto&n:cfg.names)o+="name="+n.first+"|"+narrow(clean(n.second))+"\r\n";
   if(pins)for(auto&p:cfg.pins) if(p.folder)o+="folder="+narrow(p.aumid)+"|"+narrow(clean(p.name))+"\r\n"; else o+="pin="+narrow(clean(p.launch))+"|"+narrow(p.aumid)+"|"+narrow(p.exe)+"|"+narrow(clean(p.name))+(p.fold.empty()?"":"|"+narrow(p.fold))+"\r\n";
   return o;
 }

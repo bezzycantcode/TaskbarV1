@@ -56,7 +56,7 @@ struct Config {
   // the look: glass (0 off, 1 frosted, 2 clear, 3 liquid), cards behind widgets (0 none, 1 filled, 2 outlined), app icons (0 as they are, 1 on cards, 2 one colour)
   int glass,glassBlur,glassBend,glassShine,glassPanels; int tiles; Col tileBg,tileLine; int tileRadius,tileGap,appLook;
   int focusLen,focusBreak,focusRounds; wstring cities,profile; // cities = "Name=Windows zone key;..." for the world clocks
-  vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs;
+  vector<Group> groups; std::map<string,ItemStyle> items; vector<Custom> customs; std::map<string,wstring> names; // names the user gave to things on the bar; like pins, they belong to the person and not to a layout
   vector<Pin> pins;
 };
 extern Config cfg;
@@ -69,7 +69,7 @@ void cfgDefaults(Config& c); void cfgKeepMine(const Config& was); // what belong
 bool cfgLoad(const wstring& path);
 string cfgText(bool pins); bool cfgParse(const string& text);
 void cfgPlace(const string& id,int group,int at=-1); void cfgRemove(const string& id); int cfgWhere(const string& id);
-const Custom* customOf(const string& id); wstring itemName(const string& id); ItemStyle styleOf(const string& id);
+const Custom* customOf(const string& id); wstring itemName(const string& id,bool own=true); wstring givenName(const string& id); void giveName(const string& id,wstring name); bool canName(const string& id); wstring appName(const struct App& a); void popRename(const string& id,POINT at); ItemStyle styleOf(const string& id);
 string appId(const struct App& a); wstring exeName(const wstring& exe);
 void cfgSave(const wstring& path);
 void cfgSaveSoon();
